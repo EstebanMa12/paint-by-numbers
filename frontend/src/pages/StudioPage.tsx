@@ -11,12 +11,15 @@ import { PanelResizer } from '../components/studio/PanelResizer'
 import { PreviewViewer, ViewSwitch } from '../components/studio/PreviewViewer'
 import type { ViewMode } from '../components/studio/PreviewViewer'
 import { Recommendations } from '../components/studio/Recommendations'
+import { RegionEditToolbar } from '../components/studio/RegionEditToolbar'
 import { StudioControls } from '../components/studio/StudioControls'
 import { StudioHome } from '../components/studio/StudioHome'
 import { useDebugMode } from '../hooks/useDebugMode'
 import { useDebouncedPreview } from '../hooks/useDebouncedPreview'
+import { useEditHistory } from '../hooks/useEditHistory'
 import { useMediaQuery } from '../hooks/useMediaQuery'
 import { useObjectUrl } from '../hooks/useObjectUrl'
+import { useProjectProgress } from '../hooks/useProjectProgress'
 import { useResizablePanels } from '../hooks/useResizablePanels'
 import type {
   CanvasFormat,
@@ -24,6 +27,8 @@ import type {
   GenerateResponse,
   ImageDimensions,
   KitFinish,
+  PreviewResponse,
+  RegionVector,
   StudioParams,
 } from '../types/api'
 import { outputAspect, refitCropToAspect } from '../utils/crop'
@@ -54,6 +59,13 @@ type ExportEntry = {
   params: StudioParams
 }
 
+type ColorSelection = {
+  source: PreviewResponse
+  index: number
+}
+
+const NO_REGION_EDITS: RegionVector[] = []
+
 function canvasFormatOf(format: StudioParams['paper_format']): CanvasFormat {
   if (format === '60x75') return '60x75'
   return '40x50'
@@ -73,6 +85,7 @@ export function StudioPage() {
   const [showFaces, setShowFaces] = useState(false)
   const [session, setSession] = useState<StudioSession>(DEFAULT_STUDIO_SESSION)
   const [viewMode, setViewMode] = useState<ViewMode>('compare')
+  const [selection, setSelection] = useState<ColorSelection | null>(null)
   const [zoom, setZoom] = useState(1)
   const [generateStatus, setGenerateStatus] = useState<GenerateStatus>('idle')
   const [exportEntry, setExportEntry] = useState<ExportEntry | null>(null)
@@ -385,19 +398,41 @@ export function StudioPage() {
     void runGeneration(originalFile, params)
   }
 
-  const generateResult = exportEntry?.result ?? null
-  const palette = preview?.palette ?? generateResult?.palette ?? null
-  const stats = preview?.stats ?? generateResult?.stats ?? null
+  const exportUpToDate =
+    exportEntry !== null &&
+    exportEntry.file === originalFile &&
+    studioParamsEqual(exportEntry.params, params)
+  const createdProject = exportUpToDate ? exportEntry.result : null
+  const progress = useProjectProgress(createdProject?.project_id ?? null)
+  // El avance solo corresponde a la paleta del proyecto creado.
+  const projectView =
+    createdProject && (progress.started || !preview || previewStatus === 'error')
+      ? createdProject
+      : null
+  const shown: PreviewResponse | null = projectView ?? preview
+  const palette = shown?.palette ?? null
+  const stats = shown?.stats ?? null
+  const selectedColor =
+    shown && selection?.source === shown
+      ? (shown.palette.find((color) => color.index === selection.index) ?? null)
+      : null
+  const modalOpen = exportOpen || cropEditorOpen || kitSummaryOpen || kitOrderOpen || settingsOpen
+  const editHistory = useEditHistory(NO_REGION_EDITS, viewMode === 'template' && !modalOpen)
   const generating = generateStatus === 'loading'
   const processing = preparingPreview || previewStatus === 'loading'
   const kitFrame =
     originalFile && dimensions ? effectiveCrop(dimensions, params) : null
   const kitCrop = kitFrame?.crop ?? null
 
-  const exportUpToDate =
-    exportEntry !== null &&
-    exportEntry.file === originalFile &&
-    studioParamsEqual(exportEntry.params, params)
+  function toggleColor(index: number) {
+    if (!shown) return
+    if (selectedColor?.index === index) {
+      setSelection(null)
+      return
+    }
+    setSelection({ source: shown, index })
+    setViewMode('template')
+  }
 
   let primaryLabel = 'Crear mi plantilla'
   if (kit) {
@@ -469,6 +504,7 @@ export function StudioPage() {
       onAdjustCrop={openCrop}
       technicalData={technicalData}
       onTechnicalDataChange={setTechnicalData}
+      totalZones={projectView || previewStatus === 'ready' ? (stats?.region_count ?? null) : null}
     />
   )
 
@@ -480,7 +516,7 @@ export function StudioPage() {
   } as CSSProperties
 
   const previewProblem =
-    previewStatus === 'error'
+    previewStatus === 'error' && !projectView
       ? friendlyError(previewError, previewCanRetry, debug, 'No pudimos preparar la vista previa.')
       : null
 
@@ -575,17 +611,19 @@ export function StudioPage() {
           <PreviewViewer
             key={originalUrl ?? 'empty'}
             originalUrl={originalUrl}
-            preview={preview}
+            preview={shown}
+            highlight={selectedColor}
+            toolbar={<RegionEditToolbar history={editHistory} />}
             paperFormat={params.paper_format}
             showFaces={debug && showFaces}
             cropped={params.crop !== null || isCanvasFormat(params.paper_format)}
             viewMode={viewMode}
             zoom={zoom}
             onZoomChange={setZoom}
-            loading={previewStatus === 'loading'}
+            loading={previewStatus === 'loading' && !projectView}
             preparing={preparingPreview}
             previewError={previewProblem}
-            previewCanRetry={previewStatus === 'error' && previewCanRetry}
+            previewCanRetry={previewProblem !== null && previewCanRetry}
             onRetryPreview={retryPreview}
             onDropFile={(file) => void handleFile(file)}
             debug={debug}
@@ -632,10 +670,14 @@ export function StudioPage() {
             stats={stats}
             requestedColors={params.num_colors}
             detailLevel={params.detail_level}
-            hasFile
-            loading={processing}
+            loading={processing && !projectView}
             error={previewProblem}
+            onRetry={previewCanRetry ? retryPreview : undefined}
             debug={debug}
+            selected={selectedColor?.index ?? null}
+            onSelect={toggleColor}
+            completed={progress.completed}
+            hasProject={createdProject !== null}
           />
         </aside>
       </div>

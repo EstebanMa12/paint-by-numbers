@@ -3,9 +3,10 @@ import type { DragEvent, PointerEvent, ReactNode } from 'react'
 import { pngDataUrl } from '../../utils/image'
 import { formatMm, formatPaperLabel } from '../../utils/format'
 import { isCanvasFormat } from '../../utils/studioModes'
-import type { PaperFormat, PreviewResponse } from '../../types/api'
+import type { PaletteColor, PaperFormat, PreviewResponse } from '../../types/api'
 import { Icon } from '../Icon'
 import { CompareSlider } from './CompareSlider'
+import { TemplateHighlight } from './TemplateHighlight'
 
 export type ViewMode = 'compare' | 'simulated' | 'template'
 
@@ -26,6 +27,8 @@ type PreviewViewerProps = {
   cropped?: boolean
   debug?: boolean
   notices?: ReactNode
+  highlight?: PaletteColor | null
+  toolbar?: ReactNode
 }
 
 const VIEW_MODES: ViewMode[] = ['compare', 'simulated', 'template']
@@ -113,6 +116,8 @@ export function PreviewViewer({
   cropped = false,
   debug = false,
   notices,
+  highlight = null,
+  toolbar,
 }: PreviewViewerProps) {
   const stageRef = useRef<HTMLDivElement>(null)
   const [stageSize, setStageSize] = useState({ width: 0, height: 0 })
@@ -129,6 +134,8 @@ export function PreviewViewer({
 
   const src = viewerSource(viewMode, originalUrl, preview)
   const stats = preview?.stats ?? null
+  const highlighted = viewMode === 'template' && preview && !loading && !preparing ? highlight : null
+  const showToolbar = viewMode === 'template' && preview !== null && !previewError && Boolean(toolbar)
 
   useLayoutEffect(() => {
     const stage = stageRef.current
@@ -273,6 +280,7 @@ export function PreviewViewer({
       }}
     >
       {previewError ? null : notices}
+      {showToolbar ? toolbar : null}
 
       {previewError ? (
         <div className="studio-viewer-error" role="alert">
@@ -336,6 +344,9 @@ export function PreviewViewer({
                     draggable={false}
                   />
                 )}
+                {highlighted && preview ? (
+                  <TemplateHighlight simulatedB64={preview.simulated_png_b64} color={highlighted} />
+                ) : null}
                 {showFaces && preview?.analysis ? (
                   <svg
                     className="studio-face-overlay"
@@ -396,7 +407,15 @@ export function PreviewViewer({
           <button type="button" className="zoom-fit" onClick={() => changeZoom(1)}>
             Ajustar
           </button>
-          {stats && (!compact || debug) ? (
+          {highlighted ? (
+            <>
+              <span className="zoom-divider" aria-hidden="true" />
+              <span className="studio-highlight-status" role="status">
+                <span className="studio-highlight-dot" aria-hidden="true" />
+                Resaltando color {highlighted.index}
+              </span>
+            </>
+          ) : stats && (!compact || debug) ? (
             <>
               <span className="zoom-divider" aria-hidden="true" />
               <span className="studio-dimensions tabular">

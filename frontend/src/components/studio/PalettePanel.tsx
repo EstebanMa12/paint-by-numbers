@@ -1,143 +1,179 @@
 import { useState } from 'react'
 import type { DetailLevel, PaletteColor, PipelineStats } from '../../types/api'
-import { formatDetailLabel, formatNumber, formatPct } from '../../utils/format'
+import { formatDetailLabel, formatPct, formatZones } from '../../utils/format'
+import { Icon } from '../Icon'
+import { PaletteFilters } from '../palette/PaletteFilters'
+import { PaletteGrid } from '../palette/PaletteGrid'
+import { PaletteLegend } from '../palette/PaletteLegend'
+import { filterPalette, swatchTone, type PaletteFilter } from '../palette/paletteModel'
 
 type PalettePanelProps = {
   palette: PaletteColor[] | null
   stats: PipelineStats | null
   requestedColors: number
-  hasFile: boolean
   loading: boolean
   error: string | null
+  onRetry?: () => void
   debug: boolean
   detailLevel: DetailLevel
+  selected: number | null
+  onSelect: (index: number) => void
+  completed: ReadonlySet<number>
+  hasProject: boolean
 }
 
-function emptyMessage(
-  hasFile: boolean,
-  loading: boolean,
-  error: string | null,
-): string {
-  if (error) {
-    return error
+const SKELETON = Array.from({ length: 12 }, (_, index) => index)
+
+function filterMessage(filter: PaletteFilter, hasProject: boolean, visible: number): string | null {
+  switch (filter) {
+    case 'all':
+      return null
+    case 'pending':
+      if (!hasProject) {
+        return 'Todos los colores están pendientes. El avance se marca en el asistente cuando crees tu plantilla.'
+      }
+      return visible === 0 ? '¡Listo! Completaste todos los colores.' : null
+    case 'completed':
+      if (!hasProject) {
+        return 'Todavía no hay colores completados. El avance se marca en el asistente cuando crees tu plantilla.'
+      }
+      return visible === 0
+        ? 'Todavía no has completado ningún color. Marca tu avance en el asistente.'
+        : null
+    default: {
+      const exhaustive: never = filter
+      return exhaustive
+    }
   }
-  if (loading) {
-    return 'Preparando los colores de tu plantilla…'
-  }
-  if (hasFile) {
-    return 'Todavía no hay colores para mostrar.'
-  }
-  return 'Sube una foto para ver los colores de tu plantilla.'
 }
 
 export function PalettePanel({
   palette,
   stats,
   requestedColors,
-  hasFile,
   loading,
   error,
+  onRetry,
   debug,
   detailLevel,
+  selected,
+  onSelect,
+  completed,
+  hasProject,
 }: PalettePanelProps) {
-  const [selected, setSelected] = useState<number | null>(null)
-  const maxArea = palette ? Math.max(1, ...palette.map((color) => color.area_pct)) : 1
+  const [filter, setFilter] = useState<PaletteFilter>('all')
   const showPalette = palette !== null && palette.length > 0 && !loading && !error
-
-  function toggleColor(index: number) {
-    setSelected((current) => (current === index ? null : index))
-  }
+  const current = showPalette ? (palette.find((color) => color.index === selected) ?? null) : null
+  const visible = showPalette ? filterPalette(palette, filter, completed) : []
+  const message = filterMessage(filter, hasProject, visible.length)
 
   return (
-    <section className="studio-palette" aria-label="Tu paleta">
+    <section className="studio-palette" aria-label="Tu paleta" aria-busy={loading && !error}>
       <div className="studio-palette-header">
         <div className="studio-palette-title">
           <h2>Tu paleta</h2>
           {showPalette ? (
-            <span className="muted">
+            <span className="studio-palette-count tabular">
               {palette.length} {palette.length === 1 ? 'color' : 'colores'}
             </span>
           ) : null}
         </div>
-        {showPalette && stats ? (
-          <div className="studio-stats">
-            {debug ? (
-              <span>
-                <span className="tabular">{formatNumber(stats.region_count)}</span> zonas ·{' '}
-                <span className="tabular">{formatPct(stats.readable_labels_pct)}</span> legibles
-              </span>
-            ) : (
-              <span>Nivel: {formatDetailLabel(detailLevel).toLowerCase()}</span>
-            )}
-            <span className="studio-stats-dot" aria-hidden="true" />
-          </div>
-        ) : (
-          <p className="muted studio-small">
-            {error
-              ? 'No pudimos preparar los colores.'
-              : loading
-                ? 'Estamos eligiendo los colores de tu foto.'
-                : 'Aquí verás los colores de tu obra.'}
-          </p>
-        )}
-        {showPalette && palette.length < requestedColors ? (
-          <p className="studio-palette-note">
-            Tu foto necesita {palette.length} de los {requestedColors} colores elegidos.
-          </p>
+        {showPalette ? (
+          <>
+            <p className="studio-palette-note">Toca un color para resaltarlo en la plantilla.</p>
+            {stats ? (
+              <p className="studio-stats">
+                <span className="studio-stats-dot" aria-hidden="true" />
+                <span>
+                  <strong className="tabular">{formatZones(stats.region_count)}</strong> en total ·{' '}
+                  {formatDetailLabel(detailLevel)}
+                  {debug ? (
+                    <span className="tabular"> · {formatPct(stats.readable_labels_pct)} legibles</span>
+                  ) : null}
+                </span>
+              </p>
+            ) : null}
+            {palette.length < requestedColors ? (
+              <p className="studio-palette-note">
+                Tu foto necesita {palette.length} de los {requestedColors} colores elegidos.
+              </p>
+            ) : null}
+            {current ? (
+              <div className="studio-palette-current" role="status">
+                <span
+                  className={`studio-palette-chip is-${swatchTone(current.rgb)} tabular`}
+                  style={{ backgroundColor: current.hex }}
+                  aria-hidden="true"
+                >
+                  <span>{current.index}</span>
+                </span>
+                <span className="studio-palette-current-text">
+                  <strong>Color {current.index}</strong>
+                  {current.region_count != null ? (
+                    <span className="tabular"> · {formatZones(current.region_count)}</span>
+                  ) : null}
+                  {completed.has(current.index) ? <span> · completado</span> : null}
+                  {debug ? (
+                    <span className="studio-palette-hex tabular">
+                      {current.hex.toUpperCase()} · {formatPct(current.area_pct)}
+                    </span>
+                  ) : null}
+                </span>
+                <button
+                  type="button"
+                  className="icon-btn"
+                  aria-label="Quitar resaltado"
+                  title="Quitar resaltado"
+                  onClick={() => onSelect(current.index)}
+                >
+                  <Icon name="close" size={14} />
+                </button>
+              </div>
+            ) : null}
+            <PaletteFilters value={filter} onChange={setFilter} />
+          </>
         ) : null}
       </div>
 
       {showPalette ? (
-        <>
-          <ul className="studio-palette-list">
-            {palette.map((color) => (
-              <li key={color.index}>
-                <button
-                  type="button"
-                  className={`studio-palette-row${debug ? ' is-debug' : ''}`}
-                  aria-pressed={selected === color.index}
-                  onClick={() => toggleColor(color.index)}
-                >
-                  <span className="studio-swatch" style={{ background: color.hex }} />
-                  <span className="studio-palette-index tabular">#{color.index}</span>
-                  {debug ? (
-                    <span className="studio-palette-hex tabular">{color.hex.toUpperCase()}</span>
-                  ) : null}
-                  <span className="studio-palette-bar" aria-hidden="true">
-                    <span style={{ width: `${(color.area_pct / maxArea) * 100}%` }} />
-                  </span>
-                  <span className="studio-palette-area tabular">{formatPct(color.area_pct)}</span>
-                </button>
-              </li>
+        <div className="studio-palette-body">
+          {message ? (
+            <p className="studio-palette-filter-note" role="status">
+              {message}
+            </p>
+          ) : null}
+          {visible.length > 0 ? (
+            <PaletteGrid
+              colors={visible}
+              selected={current?.index ?? null}
+              completed={completed}
+              onSelect={onSelect}
+            />
+          ) : null}
+          <PaletteLegend />
+        </div>
+      ) : error ? (
+        <div className="studio-palette-empty is-error" role="alert">
+          <strong>No pudimos preparar los colores.</strong>
+          <p>{error}</p>
+          {onRetry ? (
+            <button type="button" className="btn" onClick={onRetry}>
+              Reintentar
+            </button>
+          ) : null}
+        </div>
+      ) : loading ? (
+        <div className="studio-palette-empty" role="status">
+          <p>Preparando los colores de tu plantilla…</p>
+          <div className="studio-palette-skeleton" aria-hidden="true">
+            {SKELETON.map((index) => (
+              <span key={index} />
             ))}
-          </ul>
-          <ul className="studio-palette-grid" aria-label="Colores numerados">
-            {palette.map((color) => (
-              <li key={color.index}>
-                <button
-                  type="button"
-                  className="studio-palette-swatch"
-                  style={{ background: color.hex }}
-                  aria-pressed={selected === color.index}
-                  aria-label={
-                    debug
-                      ? `Color ${color.index}, ${color.hex.toUpperCase()}, ${formatPct(color.area_pct)}`
-                      : `Color ${color.index}, ${formatPct(color.area_pct)}`
-                  }
-                  onClick={() => toggleColor(color.index)}
-                >
-                  <span className="studio-palette-swatch-number tabular">{color.index}</span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        </>
+          </div>
+        </div>
       ) : (
-        <p
-          className={`muted studio-palette-empty${error ? ' is-error' : ''}`}
-          role={error ? 'alert' : 'status'}
-        >
-          {emptyMessage(hasFile, loading, error)}
+        <p className="studio-palette-empty" role="status">
+          Todavía no hay colores para mostrar.
         </p>
       )}
     </section>

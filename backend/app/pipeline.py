@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import base64
 import time
+from collections import Counter
 from dataclasses import dataclass
 
 import cv2
@@ -856,6 +857,9 @@ def run_pipeline(
         faces=mask,
         face_strength=strength,
     )
+    regions_per_color = Counter(region.color_index for region in regions)
+    for color in palette:
+        color.region_count = regions_per_color[color.index]
 
     # 8. Renders de salida
     simulated_bgr = centers_bgr[label_map]

@@ -16,6 +16,7 @@ class PaletteColor(BaseModel):
     hex: str            # "#RRGGBB"
     rgb: list[int]      # [R, G, B]
     area_pct: float     # % del área total
+    region_count: int | None = None  # Zonas de este color; ausente en proyectos anteriores
 
 
 class RegionVector(BaseModel):

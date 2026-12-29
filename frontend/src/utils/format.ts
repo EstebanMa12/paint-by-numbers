@@ -74,3 +74,7 @@ export function formatFinishLabel(finish: KitFinish): string {
     }
   }
 }
+
+export function formatZones(count: number): string {
+  return `${formatNumber(count)} ${count === 1 ? 'zona' : 'zonas'}`
+}

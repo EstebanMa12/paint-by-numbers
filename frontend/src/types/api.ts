@@ -10,6 +10,7 @@ export type PaletteColor = {
   hex: string
   rgb: [number, number, number]
   area_pct: number
+  region_count?: number | null
 }
 
 export type RegionVector = {

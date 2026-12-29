@@ -10,7 +10,7 @@ import type {
   PaperFormat,
   StudioParams,
 } from '../../types/api'
-import { formatCm, formatDetailLabel, formatPaperLabel } from '../../utils/format'
+import { formatCm, formatDetailLabel, formatPaperLabel, formatZones } from '../../utils/format'
 import { PAPER_MM } from '../../utils/recommendations'
 import { detailPresets, isCanvasFormat } from '../../utils/studioModes'
 import type { DigitalSupport, StudioIntention, StudioOutput } from '../../utils/studioModes'
@@ -28,6 +28,7 @@ type StudioControlsProps = {
   onAdjustCrop: () => void
   technicalData: boolean
   onTechnicalDataChange: (value: boolean) => void
+  totalZones?: number | null
 }
 
 const PAPER_FORMATS: PaperFormat[] = ['A4', 'Carta', 'A3']
@@ -72,11 +73,11 @@ function zoneLabel(level: DetailLevel): string {
 function detailHint(level: DetailLevel): string {
   switch (level) {
     case 'amplio':
-      return 'ideal para empezar.'
+      return 'Son pocas zonas, fáciles de rellenar y rápidas de terminar.'
     case 'medio':
-      return 'un buen equilibrio entre detalle y tiempo.'
+      return 'Conserva más rasgos de tu foto sin que pintar se vuelva difícil.'
     case 'fino':
-      return 'para quien quiere un reto más largo.'
+      return 'Tiene muchas zonas pequeñas: se parece más a tu foto y toma más tiempo.'
     default: {
       const exhaustive: never = level
       return exhaustive
@@ -111,6 +112,7 @@ export function StudioControls({
   onAdjustCrop,
   technicalData,
   onTechnicalDataChange,
+  totalZones = null,
 }: StudioControlsProps) {
   const digital = output === 'digital'
   const canvasMode = !digital || digitalSupport === 'canvas'
@@ -237,6 +239,7 @@ export function StudioControls({
               type="button"
               className="choice-card detail-card"
               aria-pressed={activePreset === preset}
+              title={detailHint(preset.detail_level)}
               onClick={() => onParamsChange({ ...preset })}
             >
               <span>{formatDetailLabel(preset.detail_level)}</span>
@@ -249,7 +252,10 @@ export function StudioControls({
             {activePreset ? formatDetailLabel(params.detail_level) : 'Personalizado'} ·{' '}
             {params.num_colors} colores · zonas {zoneLabel(params.detail_level).toLowerCase()}
           </strong>
-          , {detailHint(params.detail_level)}
+          . {detailHint(params.detail_level)}
+          {totalZones !== null ? (
+            <span className="detail-total tabular"> Tu plantilla tiene {formatZones(totalZones)}.</span>
+          ) : null}
         </p>
       </section>
 

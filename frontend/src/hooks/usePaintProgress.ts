@@ -4,7 +4,7 @@ type StoredProgress = {
   paintedRegionIds: number[]
 }
 
-function storageKey(projectId: string): string {
+export function progressStorageKey(projectId: string): string {
   return `pbn_progress_${projectId}`
 }
 
@@ -19,9 +19,9 @@ function isStoredProgress(value: unknown): value is StoredProgress {
   return Array.isArray(ids) && ids.every((id) => typeof id === 'number')
 }
 
-function readStoredIds(projectId: string): number[] {
+export function readStoredIds(projectId: string): number[] {
   try {
-    const raw = localStorage.getItem(storageKey(projectId))
+    const raw = localStorage.getItem(progressStorageKey(projectId))
     if (!raw) {
       return []
     }
@@ -37,7 +37,7 @@ function readStoredIds(projectId: string): number[] {
 
 function writeStoredIds(projectId: string, paintedRegionIds: number[]): void {
   const payload: StoredProgress = { paintedRegionIds }
-  localStorage.setItem(storageKey(projectId), JSON.stringify(payload))
+  localStorage.setItem(progressStorageKey(projectId), JSON.stringify(payload))
 }
 
 function idsForProject(projectId: string | undefined): Set<number> {
