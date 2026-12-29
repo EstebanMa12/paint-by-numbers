@@ -1,0 +1,128 @@
+export type PaperFormat = 'A4' | 'Carta' | 'A3'
+export type Orientation = 'auto' | 'portrait' | 'landscape'
+export type DetailLevel = 'amplio' | 'medio' | 'fino'
+export type PaletteStyle = 'fiel' | 'vibrante'
+
+export type PaletteColor = {
+  index: number
+  hex: string
+  rgb: [number, number, number]
+  area_pct: number
+}
+
+export type RegionVector = {
+  id: number
+  color_index: number
+  path: string
+  label_x: number
+  label_y: number
+  label_radius: number
+  readable: boolean
+}
+
+export type PipelineStats = {
+  width_mm: number
+  height_mm: number
+  region_count: number
+  readable_labels_pct: number
+  processing_ms: number
+}
+
+export type CropBox = {
+  x: number
+  y: number
+  width: number
+  height: number
+}
+
+export type DetectedFace = {
+  x: number
+  y: number
+  width: number
+  height: number
+  width_mm: number
+  height_mm: number
+  confidence: number
+  shadowed: boolean
+}
+
+export type ImageAnalysis = {
+  detection_available: boolean
+  faces_enhanced: boolean
+  faces: DetectedFace[]
+  faces_outside_crop: number
+  crop: CropBox
+  suggested_crop: CropBox | null
+  reframed_crop: CropBox | null
+  blurry: boolean
+  dark_area_pct: number
+}
+
+export type ImageDimensions = {
+  width: number
+  height: number
+}
+
+export type PreviewResponse = {
+  palette: PaletteColor[]
+  stats: PipelineStats
+  simulated_png_b64: string
+  template_png_b64: string
+  analysis?: ImageAnalysis | null
+}
+
+export type GenerateResponse = {
+  project_id: string
+  assistant_path: string
+  assistant_url: string
+  pdf_url: string
+  qr_png_b64: string
+  palette: PaletteColor[]
+  stats: PipelineStats
+  simulated_png_b64: string
+  template_png_b64: string
+  analysis?: ImageAnalysis | null
+}
+
+export type ProjectPayload = {
+  project_id: string
+  paper_format: PaperFormat
+  width_mm: number
+  height_mm: number
+  palette: PaletteColor[]
+  regions: RegionVector[]
+  stats: PipelineStats
+  created_at: string
+}
+
+export type StudioParams = {
+  paper_format: PaperFormat
+  orientation: Orientation
+  num_colors: number
+  detail_level: DetailLevel
+  palette_style: PaletteStyle
+  enhance_faces: boolean
+  crop: CropBox | null
+}
+
+export type ApiError = {
+  status: number
+  detail: string
+}
+
+export const DEFAULT_STUDIO_PARAMS: StudioParams = {
+  paper_format: 'A4',
+  orientation: 'auto',
+  num_colors: 18,
+  detail_level: 'medio',
+  palette_style: 'fiel',
+  enhance_faces: true,
+  crop: null,
+}
+
+export const NUM_COLORS_MIN = 6
+export const NUM_COLORS_MAX = 36
+
+export function clampNumColors(value: number): number {
+  return Math.min(NUM_COLORS_MAX, Math.max(NUM_COLORS_MIN, Math.round(value)))
+}
