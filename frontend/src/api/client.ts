@@ -55,10 +55,10 @@ async function parseErrorDetail(response: Response): Promise<string> {
   return 'No se pudo completar la solicitud.'
 }
 
-async function requestJson<T>(
+async function request(
   input: string,
   init: RequestInit,
-): Promise<T> {
+): Promise<Response> {
   let response: Response
   try {
     response = await fetch(input, init)
@@ -83,6 +83,14 @@ async function requestJson<T>(
     throw new ApiRequestError({ status: response.status, detail })
   }
 
+  return response
+}
+
+async function requestJson<T>(
+  input: string,
+  init: RequestInit,
+): Promise<T> {
+  const response = await request(input, init)
   return (await response.json()) as T
 }
 
@@ -150,6 +158,18 @@ export async function createOrder(
   if (order.crop) {
     form.append('crop', JSON.stringify(order.crop))
   }
+  if (order.intention) form.append('intention', order.intention)
+  if (order.packaging) form.append('packaging', order.packaging)
+  if (order.gift_message?.trim()) form.append('gift_message', order.gift_message.trim())
+  if (order.recipient) {
+    form.append('recipient_name', order.recipient.name.trim())
+    form.append('recipient_city', order.recipient.city.trim())
+    form.append('recipient_address', order.recipient.address.trim())
+    if (order.recipient.whatsapp?.trim()) {
+      form.append('recipient_whatsapp', order.recipient.whatsapp.trim())
+    }
+  }
+  if (order.data_consent !== undefined) form.append('data_consent', String(order.data_consent))
   return requestJson<OrderResponse>('/api/orders', {
     method: 'POST',
     body: form,
@@ -165,6 +185,10 @@ export async function getProject(
     method: 'GET',
     signal,
   })
+}
+
+export async function deleteProject(id: string): Promise<void> {
+  await request(`/api/projects/${encodeURIComponent(id)}`, { method: 'DELETE' })
 }
 
 export function pdfHref(pdfUrl: string): string {

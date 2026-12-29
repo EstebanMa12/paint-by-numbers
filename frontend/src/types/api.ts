@@ -74,6 +74,15 @@ export type PreviewResponse = {
   analysis?: ImageAnalysis | null
 }
 
+export type PdfSection = 'template' | 'color_guide' | 'assembly'
+
+export type PdfLayout = {
+  sections: PdfSection[]
+  page_count: number
+  printed_width_mm: number
+  printed_height_mm: number
+}
+
 export type GenerateResponse = {
   project_id: string
   assistant_path: string
@@ -85,6 +94,8 @@ export type GenerateResponse = {
   simulated_png_b64: string
   template_png_b64: string
   analysis?: ImageAnalysis | null
+  created_at?: string | null
+  pdf_layout?: PdfLayout | null
 }
 
 export type ProjectPayload = {
@@ -114,6 +125,16 @@ export type OrderResponse = {
   created_at: string
 }
 
+export type OrderIntention = 'self' | 'gift'
+export type OrderPackaging = 'neutral'
+
+export type OrderRecipient = {
+  name: string
+  city: string
+  address: string
+  whatsapp?: string | null
+}
+
 export type KitOrderInput = {
   name: string
   email: string
@@ -125,6 +146,11 @@ export type KitOrderInput = {
   orientation: Orientation
   num_colors: number
   crop: CropBox | null
+  intention?: OrderIntention
+  packaging?: OrderPackaging
+  gift_message?: string
+  recipient?: OrderRecipient
+  data_consent?: boolean
 }
 
 export type ApiError = {

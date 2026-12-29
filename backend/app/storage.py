@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import secrets
+import shutil
 from pathlib import Path
 
 from app.schemas import OrderRecord, ProjectPayload
@@ -48,6 +49,16 @@ def load_project(project_id: str) -> ProjectPayload | None:
     if not json_path.exists():
         return None
     return ProjectPayload.model_validate_json(json_path.read_text(encoding="utf-8"))
+
+
+def delete_project(project_id: str) -> bool:
+    if not project_id or _safe_id(project_id) != project_id:
+        return False
+    pdir = project_dir(project_id)
+    if pdir.is_symlink() or not (pdir / "project.json").is_file():
+        return False
+    shutil.rmtree(pdir)
+    return True
 
 
 def get_pdf_path(project_id: str) -> Path | None:

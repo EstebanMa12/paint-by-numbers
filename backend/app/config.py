@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import ipaddress
 import os
 from pathlib import Path
 from urllib.parse import urlparse
@@ -11,6 +12,27 @@ BACKEND_ROOT = Path(__file__).resolve().parent.parent
 load_dotenv(BACKEND_ROOT / ".env", override=False)
 
 LOOPBACK_HOSTS = frozenset({"localhost", "127.0.0.1", "::1"})
+
+
+def is_production() -> bool:
+    return os.getenv("APP_ENV", "development").strip().lower() in {"production", "prod"}
+
+
+def is_public_host(url: str) -> bool:
+    """True si la URL usa un nombre de dominio y no una IP ni localhost."""
+    host = (urlparse(url).hostname or "").lower().rstrip(".")
+    if not host or host in LOOPBACK_HOSTS or host.endswith(".localhost"):
+        return False
+    try:
+        ipaddress.ip_address(host)
+    except ValueError:
+        return True
+    return False
+
+
+def assistant_link_enabled(url: str) -> bool:
+    """En producción solo se ofrece el asistente con una URL pública."""
+    return not is_production() or is_public_host(url)
 
 
 def public_app_url() -> str:
@@ -59,7 +81,7 @@ def require_public_app_url() -> str:
                 "nombre o IP accesibles desde el celular."
             ),
         )
-    if host in LOOPBACK_HOSTS:
+    if host in LOOPBACK_HOSTS and not is_production():
         raise HTTPException(
             status_code=500,
             detail=(

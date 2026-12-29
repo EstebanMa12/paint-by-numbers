@@ -33,6 +33,7 @@ El QR y el enlace del asistente usan una URL pública configurable. No se pide l
 1. Copia `backend/.env.example` a `backend/.env` y `frontend/.env.example` a `frontend/.env`.
 2. Pon la misma URL en `PUBLIC_APP_URL` y `VITE_PUBLIC_APP_URL`, por ejemplo `http://192.168.1.20:5173`.
 3. Si el backend no encuentra esa variable, o apunta a `localhost`, `127.0.0.1` o `::1`, `/api/generate` responde con un error en español.
+4. En producción, define `APP_ENV=production` en el backend. Si la URL es una IP o `localhost`, el PDF omite el QR y la versión de producción del frontend oculta el enlace y el QR. El PDF solo imprime la URL cuando usa un dominio público.
 
 Esos archivos `.env` no se versionan. Los ejemplos quedan en `.env.example`.
 
@@ -151,6 +152,8 @@ La API local vive en `http://127.0.0.1:8000`.
 | `POST` | `/api/generate` | Genera el proyecto, el PDF y el QR |
 | `GET` | `/api/projects/{project_id}` | Devuelve el proyecto para el asistente |
 | `GET` | `/api/projects/{project_id}/pdf` | Descarga el PDF imprimible |
+| `DELETE` | `/api/projects/{project_id}` | Borra el proyecto y su PDF |
+| `POST` | `/api/orders` | Guarda una solicitud de kit físico |
 
 `POST /api/preview` y `POST /api/generate` usan `multipart/form-data`. Campos habituales: `file`, `paper_format`, `orientation`, `num_colors`, `detail_level`, `palette_style`, `enhance_faces` y `crop`. Preview también acepta `crop_applied`. El enlace del asistente se construye solo con `PUBLIC_APP_URL`.
 

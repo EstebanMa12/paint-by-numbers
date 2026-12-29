@@ -9,6 +9,9 @@ PaperFormat = Literal["A4", "Carta", "A3", "40x50", "60x75"]
 Orientation = Literal["auto", "portrait", "landscape"]
 DetailLevel = Literal["amplio", "medio", "fino"]
 PaletteStyle = Literal["fiel", "vibrante"]
+OrderIntention = Literal["self", "gift"]
+OrderPackaging = Literal["neutral"]
+PdfSection = Literal["template", "color_guide", "assembly"]
 
 
 class PaletteColor(BaseModel):
@@ -88,6 +91,13 @@ class ProjectPayload(BaseModel):
     boundary_paths: list[str] | None = None
 
 
+class PdfLayout(BaseModel):
+    sections: list[PdfSection]
+    page_count: int
+    printed_width_mm: float
+    printed_height_mm: float
+
+
 class GenerateResponse(BaseModel):
     project_id: str
     assistant_path: str
@@ -99,6 +109,15 @@ class GenerateResponse(BaseModel):
     simulated_png_b64: str
     template_png_b64: str
     analysis: ImageAnalysis | None = None
+    created_at: str | None = None
+    pdf_layout: PdfLayout | None = None
+
+
+class OrderRecipient(BaseModel):
+    name: str
+    city: str
+    address: str
+    whatsapp: str | None = None
 
 
 class OrderRecord(BaseModel):
@@ -115,6 +134,12 @@ class OrderRecord(BaseModel):
     num_colors: int
     crop: CropBox | None = None
     price: str = "por definir"
+    intention: OrderIntention | None = None
+    packaging: OrderPackaging | None = None
+    gift_message: str | None = None
+    recipient: OrderRecipient | None = None
+    data_consent: bool | None = None
+    data_consent_at: str | None = None
 
     @model_validator(mode="after")
     def reject_bastidor_on_large_canvas(self) -> OrderRecord:

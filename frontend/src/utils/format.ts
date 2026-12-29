@@ -1,4 +1,4 @@
-import type { DetailLevel, KitFinish, PaperFormat } from '../types/api'
+import type { DetailLevel, KitFinish, PaletteStyle, PaperFormat } from '../types/api'
 
 export const LOCALE = 'es-CO'
 
@@ -77,4 +77,21 @@ export function formatFinishLabel(finish: KitFinish): string {
 
 export function formatZones(count: number): string {
   return `${formatNumber(count)} ${count === 1 ? 'zona' : 'zonas'}`
+}
+
+export function formatStyleLabel(style: PaletteStyle): string {
+  switch (style) {
+    case 'fiel':
+      return 'Fiel a la foto'
+    case 'vibrante':
+      return 'Vibrante'
+    default: {
+      const exhaustive: never = style
+      return exhaustive
+    }
+  }
+}
+
+export function formatDate(iso: string): string {
+  return new Date(iso).toLocaleDateString(LOCALE, { day: 'numeric', month: 'long', year: 'numeric' })
 }

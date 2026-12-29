@@ -3,7 +3,6 @@ import type { ChangeEvent, CSSProperties } from 'react'
 import { generateProject, getErrorDetail, isConnectionError } from '../api/client'
 import { BrandMark, Icon } from '../components/Icon'
 import { CropEditor } from '../components/studio/CropEditor'
-import { GenerateResult } from '../components/studio/GenerateResult'
 import { KitOrderForm } from '../components/studio/KitOrderForm'
 import { KitSummary } from '../components/studio/KitSummary'
 import { PalettePanel } from '../components/studio/PalettePanel'
@@ -34,6 +33,7 @@ import type {
 import { outputAspect, refitCropToAspect } from '../utils/crop'
 import { formatMs, formatNumber } from '../utils/format'
 import { makePreviewFile, validateImage } from '../utils/image'
+import { EMPTY_KIT_DRAFT, type KitOrderDraft } from '../utils/kitOrder'
 import { effectiveCrop } from '../utils/recommendations'
 import {
   DEFAULT_STUDIO_SESSION,
@@ -47,6 +47,7 @@ import {
   studioParamsEqual,
 } from '../utils/studioModes'
 import type { DigitalSupport, StudioOutput, StudioSession } from '../utils/studioModes'
+import { DeliveryPage } from './DeliveryPage'
 import '../styles/studio.css'
 import '../styles/recommendations.css'
 import '../styles/home.css'
@@ -98,6 +99,7 @@ export function StudioPage() {
   const [kitSummaryOpen, setKitSummaryOpen] = useState(false)
   const [kitOrderOpen, setKitOrderOpen] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
+  const [kitDraft, setKitDraft] = useState<KitOrderDraft>(EMPTY_KIT_DRAFT)
   const mobile = useMediaQuery('(max-width: 980px)')
   const [validating, setValidating] = useState(false)
   const medium = useMediaQuery('(min-width: 981px) and (max-width: 1280px)')
@@ -214,6 +216,7 @@ export function StudioPage() {
     setCropEditorOpen(false)
     setKitSummaryOpen(false)
     setKitOrderOpen(false)
+    setKitDraft(EMPTY_KIT_DRAFT)
     setPreparingPreview(true)
 
     try {
@@ -520,6 +523,37 @@ export function StudioPage() {
       ? friendlyError(previewError, previewCanRetry, debug, 'No pudimos preparar la vista previa.')
       : null
 
+  if (exportOpen && exportEntry && !kit) {
+    return (
+      <DeliveryPage
+        key={exportEntry.result.project_id}
+        result={exportEntry.result}
+        params={exportEntry.params}
+        intention={session.intention}
+        error={generateError}
+        debug={debug}
+        onEdit={() => {
+          setExportOpen(false)
+          window.scrollTo(0, 0)
+        }}
+        onDeleted={() => {
+          setExportOpen(false)
+          setExportEntry(null)
+          setGenerateStatus('idle')
+          window.scrollTo(0, 0)
+        }}
+        onKit={() => {
+          void switchOutput('kit')
+          setKitSummaryOpen(true)
+          window.scrollTo(0, 0)
+        }}
+      />
+    )
+  }
+
+  const changeIntention = (intention: StudioSession['intention']) =>
+    setSession((current) => ({ ...current, intention }))
+
   return (
     <div className="studio-page">
       {fileInput}
@@ -682,16 +716,6 @@ export function StudioPage() {
         </aside>
       </div>
 
-      {exportOpen && exportEntry && !kit ? (
-        <GenerateResult
-          result={exportEntry.result}
-          paperFormat={exportEntry.params.paper_format}
-          error={generateError}
-          debug={debug}
-          onClose={() => setExportOpen(false)}
-        />
-      ) : null}
-
       {cropEditorOpen && originalUrl && dimensions ? (
         <CropEditor
           originalUrl={originalUrl}
@@ -710,6 +734,8 @@ export function StudioPage() {
       {kitSummaryOpen && originalUrl && kitFrame ? (
         <KitSummary
           originalUrl={originalUrl}
+          simulatedB64={previewStatus === 'ready' && !preparingPreview ? (preview?.simulated_png_b64 ?? null) : null}
+          simulationLoading={processing}
           crop={kitFrame.crop}
           widthMm={kitFrame.widthMm}
           heightMm={kitFrame.heightMm}
@@ -717,6 +743,9 @@ export function StudioPage() {
           finish={session.kitFinish}
           onFinishChange={handleKitFinish}
           numColors={params.num_colors}
+          intention={session.intention}
+          draft={kitDraft}
+          onIntentionChange={changeIntention}
           onClose={() => setKitSummaryOpen(false)}
           onRequest={() => {
             setKitSummaryOpen(false)
@@ -733,7 +762,19 @@ export function StudioPage() {
           orientation={params.orientation}
           numColors={params.num_colors}
           crop={kitCrop}
+          intention={session.intention}
+          draft={kitDraft}
+          onIntentionChange={changeIntention}
+          onDraftChange={setKitDraft}
+          onBack={() => {
+            setKitOrderOpen(false)
+            setKitSummaryOpen(true)
+          }}
           onClose={() => setKitOrderOpen(false)}
+          onDone={() => {
+            setKitOrderOpen(false)
+            setKitDraft(EMPTY_KIT_DRAFT)
+          }}
         />
       ) : null}
 

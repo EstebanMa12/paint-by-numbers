@@ -8,17 +8,20 @@ from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, Response
 
-from app.config import cors_allow_origins, require_public_app_url
+from app.config import assistant_link_enabled, cors_allow_origins, require_public_app_url
 from app.faces import crop_pixels
 from app.formats import MAX_COLORS, MIN_COLORS, CanvasFormat, KitFinish
-from app.pdf_export import build_printable_pdf, make_qr_png
+from app.pdf_export import build_printable_pdf, describe_pdf, make_qr_png
 from app.pipeline import encode_png_b64, resolve_effective_crop, run_pipeline
 from app.schemas import (
     CropBox,
     DetailLevel,
     GenerateResponse,
+    OrderIntention,
+    OrderPackaging,
+    OrderRecipient,
     OrderRecord,
     OrderResponse,
     Orientation,
@@ -28,6 +31,7 @@ from app.schemas import (
     ProjectPayload,
 )
 from app.storage import (
+    delete_project,
     get_pdf_path,
     load_project,
     new_order_id,
@@ -35,6 +39,8 @@ from app.storage import (
     save_order,
     save_project,
 )
+
+GIFT_MESSAGE_MAX = 300
 
 app = FastAPI(title="Paint by Numbers API", version="0.1.0")
 
@@ -106,6 +112,11 @@ def _require_text(value: str, label: str) -> str:
     if not cleaned:
         raise HTTPException(status_code=400, detail=f"{label} es obligatorio.")
     return cleaned
+
+
+def _optional_text(value: str | None) -> str | None:
+    cleaned = (value or "").strip()
+    return cleaned or None
 
 
 def _original_suffix(filename: str | None, image_bytes: bytes) -> str:
@@ -215,7 +226,8 @@ async def generate_project(
     assistant_url = f"{public_url}{assistant_path}"
 
     qr_png_bytes = make_qr_png(assistant_url)
-    pdf_bytes = build_printable_pdf(result, paper_format, assistant_url, qr_png_bytes)
+    pdf_qr = qr_png_bytes if assistant_link_enabled(assistant_url) else None
+    pdf_bytes = build_printable_pdf(result, paper_format, assistant_url, pdf_qr)
 
     payload = ProjectPayload(
         project_id=project_id,
@@ -241,6 +253,8 @@ async def generate_project(
         simulated_png_b64=encode_png_b64(result.simulated_bgr),
         template_png_b64=encode_png_b64(result.template_bgr),
         analysis=result.analysis,
+        created_at=payload.created_at,
+        pdf_layout=describe_pdf(result, paper_format),
     )
 
 
@@ -257,6 +271,14 @@ async def create_order(
     orientation: Orientation = Form("auto"),
     num_colors: int = Form(...),
     crop: str | None = Form(None),
+    intention: OrderIntention | None = Form(None),
+    packaging: OrderPackaging | None = Form(None),
+    gift_message: str | None = Form(None),
+    recipient_name: str | None = Form(None),
+    recipient_city: str | None = Form(None),
+    recipient_address: str | None = Form(None),
+    recipient_whatsapp: str | None = Form(None),
+    data_consent: bool | None = Form(None),
 ):
     image_bytes = await file.read()
     if not image_bytes:
@@ -273,6 +295,28 @@ async def create_order(
         raise HTTPException(
             status_code=400,
             detail="El formato 60x75 solo se puede pedir enrollado; el bastidor no está disponible para ese tamaño.",
+        )
+
+    if data_consent is False:
+        raise HTTPException(
+            status_code=400,
+            detail="Necesitamos tu autorización para tratar tus datos y gestionar el pedido.",
+        )
+
+    gift_message = _optional_text(gift_message)
+    if gift_message is not None and len(gift_message) > GIFT_MESSAGE_MAX:
+        raise HTTPException(
+            status_code=400,
+            detail=f"El mensaje de la tarjeta puede tener hasta {GIFT_MESSAGE_MAX} caracteres.",
+        )
+
+    recipient: OrderRecipient | None = None
+    if any(_optional_text(v) for v in (recipient_name, recipient_city, recipient_address, recipient_whatsapp)):
+        recipient = OrderRecipient(
+            name=_require_text(recipient_name or "", "El nombre de quien recibe"),
+            city=_require_text(recipient_city or "", "La ciudad de quien recibe"),
+            address=_require_text(recipient_address or "", "La dirección de quien recibe"),
+            whatsapp=_optional_text(recipient_whatsapp),
         )
 
     parsed_crop = _parse_crop(crop)
@@ -300,6 +344,12 @@ async def create_order(
         num_colors=num_colors,
         crop=effective_crop,
         price="por definir",
+        intention=intention,
+        packaging=packaging,
+        gift_message=gift_message,
+        recipient=recipient,
+        data_consent=data_consent,
+        data_consent_at=created_at if data_consent else None,
     )
     save_order(
         record,
@@ -316,6 +366,13 @@ def get_project(project_id: str):
     if payload is None:
         raise HTTPException(status_code=404, detail="Proyecto no encontrado.")
     return payload
+
+
+@app.delete("/api/projects/{project_id}", status_code=204)
+def remove_project(project_id: str):
+    if not delete_project(project_id):
+        raise HTTPException(status_code=404, detail="Proyecto no encontrado.")
+    return Response(status_code=204)
 
 
 @app.get("/api/projects/{project_id}/pdf")

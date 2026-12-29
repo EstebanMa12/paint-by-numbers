@@ -9,10 +9,39 @@ from reportlab.lib.units import mm
 from reportlab.lib.utils import ImageReader
 from reportlab.pdfgen import canvas
 
+from app.colors import color_name
+from app.config import is_public_host
 from app.formats import CANVAS_SAFE_MARGIN_MM, is_canvas_format
 from app.pipeline import PipelineResult, format_detail_scale
-from app.schemas import PaperFormat, PaletteColor
+from app.schemas import PaperFormat, PaletteColor, PdfLayout
 from app.theme import THEME
+
+
+PAPER_MARGIN_MM = 10.0
+PAPER_FOOTER_MM = 20.0
+
+
+def _format_label(paper_format: PaperFormat) -> str:
+    if is_canvas_format(paper_format):
+        width, height = paper_format.split("x")
+        return f"Lienzo {width} × {height} cm"
+    return f"Formato {paper_format}"
+
+
+def _paper_scale(width_mm: float, height_mm: float) -> float:
+    avail_w = width_mm - 2 * PAPER_MARGIN_MM
+    avail_h = height_mm - 2 * PAPER_MARGIN_MM - PAPER_FOOTER_MM
+    return min(avail_w / width_mm, avail_h / height_mm)
+
+
+def describe_pdf(result: PipelineResult, paper_format: PaperFormat) -> PdfLayout:
+    scale = 1.0 if is_canvas_format(paper_format) else _paper_scale(result.width_mm, result.height_mm)
+    return PdfLayout(
+        sections=["template", "color_guide"],
+        page_count=2,
+        printed_width_mm=round(result.width_mm * scale, 1),
+        printed_height_mm=round(result.height_mm * scale, 1),
+    )
 
 
 def make_qr_png(url: str) -> bytes:
@@ -112,25 +141,33 @@ def _draw_qr_footer(
     paper_format: PaperFormat,
     palette_count: int,
     assistant_url: str,
-    qr_png_bytes: bytes,
+    qr_png_bytes: bytes | None,
 ) -> None:
-    qr_size = 16 * mm
-    qr_x = page_w - margin - qr_size
-    qr_y = margin
-    c.drawImage(ImageReader(io.BytesIO(qr_png_bytes)), qr_x, qr_y, width=qr_size, height=qr_size)
+    if qr_png_bytes is not None:
+        qr_size = 16 * mm
+        qr_x = page_w - margin - qr_size
+        c.drawImage(ImageReader(io.BytesIO(qr_png_bytes)), qr_x, margin, width=qr_size, height=qr_size)
 
     c.setFillColor(HexColor(THEME.primary))
     c.setFont("Helvetica-Bold", 9)
-    c.drawString(margin, margin + 10 * mm, f"Paint by Numbers · Formato {paper_format} · {palette_count} colores")
+    c.drawString(
+        margin,
+        margin + 10 * mm,
+        f"Paint by Numbers · {_format_label(paper_format)} · {palette_count} colores",
+    )
     c.setFillColor(HexColor(THEME.text_muted))
     c.setFont("Helvetica", 7.5)
+    if qr_png_bytes is None:
+        c.drawString(margin, margin + 5 * mm, "Disfruta pintar a tu ritmo. ¡Tu obra va a quedar preciosa!")
+        return
     c.drawString(
         margin,
         margin + 5 * mm,
-        "Escanea el QR con tu celular para abrir el asistente interactivo sin login y resaltar cada color.",
+        "Escanea el código QR con tu celular y pinta paso a paso con el asistente.",
     )
-    c.setFillColor(HexColor(THEME.primary))
-    c.drawString(margin, margin + 1 * mm, assistant_url)
+    if is_public_host(assistant_url):
+        c.setFillColor(HexColor(THEME.primary))
+        c.drawString(margin, margin + 1 * mm, assistant_url)
 
 
 def _draw_palette_table(
@@ -160,7 +197,7 @@ def _draw_palette_table(
     start_y = top_y - gap_above_table - swatch_h
 
     entries = [
-        (f"#{color.index}", f"{color.hex}  ({color.area_pct:.1f}%)")
+        (str(color.index), color_name(color.rgb))
         for color in palette
     ]
     number_width = max(
@@ -172,7 +209,7 @@ def _draw_palette_table(
     col_widths = [0.0] * cols
     for idx, (_, details) in enumerate(entries):
         col = idx // rows_per_col
-        width = details_offset + c.stringWidth(details, "Helvetica", 7.5)
+        width = details_offset + c.stringWidth(details, "Helvetica", 8.5)
         col_widths[col] = max(col_widths[col], width)
 
     available_w = page_w - 2 * margin
@@ -189,7 +226,7 @@ def _draw_palette_table(
         cursor_x += width + gap
 
     font_number = 8.5 if row_h >= 6 * mm else 7.0
-    font_details = 7.5 if row_h >= 6 * mm else 6.5
+    font_details = 8.5 if row_h >= 6 * mm else 7.0
     swatch_w = 7 * mm if row_h >= 6 * mm else 5.5 * mm
     swatch_draw_h = min(swatch_h, row_h - 0.8 * mm)
 
@@ -209,7 +246,6 @@ def _draw_palette_table(
         c.setFillColor(HexColor(THEME.text))
         c.setFont("Helvetica-Bold", font_number)
         c.drawString(x + swatch_w + 2 * mm, y + 1.4 * mm, number)
-        c.setFillColor(HexColor(THEME.text_muted))
         c.setFont("Helvetica", font_details)
         c.drawString(x + details_offset, y + 1.4 * mm, details)
 
@@ -245,7 +281,7 @@ def _draw_color_guide_page(
         + (rows_per_col - 1) * 5.2 * mm
         + 5.5 * mm
     )
-    footer_reserve = 22 * mm if qr_png_bytes is not None else 0.0
+    footer_reserve = 22 * mm if assistant_url is not None else 0.0
     ref_max_h = min(
         (page_h - 2 * margin) * 0.48,
         page_h - 2 * margin - 10 * mm - reserved_table_h - footer_reserve,
@@ -268,7 +304,7 @@ def _draw_color_guide_page(
         margin,
     )
 
-    if qr_png_bytes is not None and assistant_url is not None:
+    if assistant_url is not None:
         _draw_qr_footer(
             c,
             page_w,
@@ -284,19 +320,18 @@ def _build_paper_pdf(
     result: PipelineResult,
     paper_format: PaperFormat,
     assistant_url: str,
-    qr_png_bytes: bytes,
+    qr_png_bytes: bytes | None,
 ) -> bytes:
     buf = io.BytesIO()
     page_w = result.width_mm * mm
     page_h = result.height_mm * mm
     c = canvas.Canvas(buf, pagesize=(page_w, page_h))
 
-    margin = 10 * mm
-    footer_h = 20 * mm
+    margin = PAPER_MARGIN_MM * mm
+    footer_h = PAPER_FOOTER_MM * mm
 
-    avail_w = page_w - 2 * margin
     avail_h = page_h - 2 * margin - footer_h
-    scale_pt = min(avail_w / result.width_mm, avail_h / result.height_mm)
+    scale_pt = _paper_scale(result.width_mm, result.height_mm) * mm
 
     draw_w = result.width_mm * scale_pt
     draw_h = result.height_mm * scale_pt
@@ -319,7 +354,7 @@ def _build_canvas_pdf(
     result: PipelineResult,
     paper_format: PaperFormat,
     assistant_url: str,
-    qr_png_bytes: bytes,
+    qr_png_bytes: bytes | None,
 ) -> bytes:
     buf = io.BytesIO()
     page_w = result.width_mm * mm
@@ -359,7 +394,7 @@ def build_printable_pdf(
     result: PipelineResult,
     paper_format: PaperFormat,
     assistant_url: str,
-    qr_png_bytes: bytes,
+    qr_png_bytes: bytes | None,
 ) -> bytes:
     if is_canvas_format(paper_format):
         return _build_canvas_pdf(result, paper_format, assistant_url, qr_png_bytes)

@@ -295,3 +295,89 @@ def refine_palette(
 
     labels = assign_labels(flat, current).reshape(label_map.shape)
     return labels, current
+
+
+_COLOR_NAMES: tuple[tuple[str, tuple[int, int, int]], ...] = (
+    ("Blanco", (250, 250, 250)),
+    ("Marfil", (250, 244, 228)),
+    ("Crema", (245, 232, 200)),
+    ("Gris claro", (205, 205, 205)),
+    ("Gris", (150, 150, 150)),
+    ("Gris oscuro", (90, 90, 90)),
+    ("Gris carbón", (55, 55, 58)),
+    ("Negro", (20, 20, 22)),
+    ("Negro cálido", (38, 30, 26)),
+    ("Blanco hueso", (240, 236, 226)),
+    ("Beige claro", (235, 222, 200)),
+    ("Gris cálido", (160, 150, 140)),
+    ("Café medio", (130, 90, 62)),
+    ("Café rojizo", (125, 65, 45)),
+    ("Marrón", (85, 65, 50)),
+    ("Rosa claro", (248, 210, 215)),
+    ("Rosa", (238, 160, 175)),
+    ("Rosa viejo", (200, 130, 135)),
+    ("Fucsia", (210, 50, 130)),
+    ("Coral", (240, 120, 100)),
+    ("Salmón", (245, 160, 135)),
+    ("Durazno", (250, 205, 175)),
+    ("Rojo", (205, 40, 40)),
+    ("Rojo oscuro", (140, 30, 35)),
+    ("Vino tinto", (100, 25, 45)),
+    ("Terracota", (185, 90, 60)),
+    ("Naranja", (240, 130, 30)),
+    ("Naranja claro", (250, 180, 110)),
+    ("Mostaza", (210, 165, 45)),
+    ("Ocre", (190, 135, 55)),
+    ("Amarillo", (245, 215, 50)),
+    ("Amarillo claro", (250, 238, 150)),
+    ("Beige", (220, 200, 170)),
+    ("Arena", (205, 180, 140)),
+    ("Caramelo", (180, 120, 70)),
+    ("Canela", (160, 105, 70)),
+    ("Café claro", (150, 115, 85)),
+    ("Café", (110, 75, 50)),
+    ("Café oscuro", (70, 48, 35)),
+    ("Chocolate", (90, 55, 40)),
+    ("Topo", (130, 115, 105)),
+    ("Oliva", (120, 120, 50)),
+    ("Verde oliva oscuro", (80, 85, 40)),
+    ("Verde lima", (170, 210, 70)),
+    ("Verde claro", (170, 215, 150)),
+    ("Verde menta", (170, 225, 195)),
+    ("Verde salvia", (140, 160, 125)),
+    ("Verde", (60, 150, 70)),
+    ("Verde bosque", (40, 95, 55)),
+    ("Verde oscuro", (25, 60, 40)),
+    ("Turquesa", (50, 180, 180)),
+    ("Aguamarina", (130, 210, 215)),
+    ("Verde azulado", (30, 120, 125)),
+    ("Celeste", (150, 200, 240)),
+    ("Azul claro", (120, 165, 215)),
+    ("Azul grisáceo", (120, 140, 165)),
+    ("Azul", (45, 95, 200)),
+    ("Azul petróleo", (30, 80, 105)),
+    ("Azul oscuro", (30, 50, 110)),
+    ("Azul noche", (20, 28, 55)),
+    ("Lavanda", (195, 180, 225)),
+    ("Lila", (170, 130, 200)),
+    ("Morado", (110, 60, 150)),
+    ("Morado oscuro", (65, 40, 90)),
+    ("Malva", (165, 130, 150)),
+    ("Ciruela", (110, 60, 90)),
+)
+
+
+def _rgb_to_real_lab(rgb: np.ndarray) -> np.ndarray:
+    bgr = np.asarray(rgb, dtype=np.uint8).reshape(1, -1, 3)[..., ::-1]
+    lab = cv2.cvtColor(np.ascontiguousarray(bgr), cv2.COLOR_BGR2LAB).reshape(-1, 3)
+    return to_real_lab(lab)
+
+
+_COLOR_NAME_LAB = _rgb_to_real_lab(np.array([rgb for _, rgb in _COLOR_NAMES]))
+
+
+def color_name(rgb: list[int] | tuple[int, int, int]) -> str:
+    """Nombre en español más cercano a un color RGB."""
+    lab = _rgb_to_real_lab(np.array([rgb]))
+    distances = ciede2000(lab, _COLOR_NAME_LAB)
+    return _COLOR_NAMES[int(np.argmin(distances))][0]

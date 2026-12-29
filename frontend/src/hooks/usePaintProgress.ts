@@ -40,6 +40,14 @@ function writeStoredIds(projectId: string, paintedRegionIds: number[]): void {
   localStorage.setItem(progressStorageKey(projectId), JSON.stringify(payload))
 }
 
+export function clearStoredProgress(projectId: string): void {
+  try {
+    localStorage.removeItem(progressStorageKey(projectId))
+  } catch {
+    // Sin acceso al almacenamiento local no hay avance que limpiar.
+  }
+}
+
 function idsForProject(projectId: string | undefined): Set<number> {
   if (!projectId) {
     return new Set()
