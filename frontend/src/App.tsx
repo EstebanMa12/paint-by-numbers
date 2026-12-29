@@ -1,7 +1,12 @@
+import { Route, Routes } from 'react-router-dom'
+import { StudioPage } from './pages/StudioPage'
+
 export default function App() {
   return (
     <div className="app-shell">
-      <p>Paint by Numbers</p>
+      <Routes>
+        <Route path="/" element={<StudioPage />} />
+      </Routes>
     </div>
   )
 }

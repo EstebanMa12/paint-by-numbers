@@ -1,0 +1,165 @@
+.studio-recommendations {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  flex-shrink: 0;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--workspace);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.recommendations-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.recommendations-header h2 {
+  font-size: 13px;
+}
+
+.recommendations-header .btn {
+  min-height: 28px;
+  padding: 3px 6px;
+  font-size: 12px;
+  color: var(--accent);
+}
+
+.recommendations-resolution {
+  color: var(--text-secondary);
+}
+
+.recommendations-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.recommendation {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+
+.recommendation strong {
+  font-weight: 600;
+  color: var(--text);
+}
+
+.recommendation.is-warning strong {
+  color: #9a5b13;
+}
+
+.recommendation p {
+  color: var(--text-secondary);
+}
+
+.recommendation-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 3px;
+}
+
+.recommendation-actions button {
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text);
+  padding: 4px 8px;
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.recommendation-actions button:hover:not(:disabled) {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.recommendation-actions button:disabled {
+  opacity: 0.5;
+}
+
+.recommendations-more summary {
+  cursor: pointer;
+  color: var(--text-secondary);
+}
+
+.recommendations-more .recommendations-list {
+  margin-top: 10px;
+}
+
+.field .studio-face-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.studio-face-toggle input {
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.compare-original-cropped {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  background: var(--surface);
+}
+
+.studio-face-overlay {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 1;
+}
+
+.studio-face-overlay rect {
+  fill: rgba(255, 255, 255, 0.08);
+  stroke: #2563eb;
+  stroke-width: 2;
+  filter: drop-shadow(0 0 1px #fff);
+}
+
+@media (max-width: 980px) {
+  .studio-col-controls > .studio-recommendations {
+    order: 3;
+    margin: 12px 16px 0;
+  }
+
+  .studio-col-controls > .studio-controls {
+    order: 4;
+  }
+
+  .studio-col-controls > .studio-reopen {
+    order: 5;
+  }
+
+  .studio-col-palette {
+    order: 6;
+  }
+
+  .recommendation-actions button {
+    min-height: 34px;
+    padding: 6px 10px;
+    font-size: 12px;
+  }
+}
