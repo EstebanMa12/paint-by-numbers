@@ -1,0 +1,374 @@
+<!DOCTYPE html>
+
+<html lang="es"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>Asistente Móvil Interactivo (/p/:id)</title>
+<link href="https://fonts.googleapis.com" rel="preconnect"/>
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500;600&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script id="tailwind-config">
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          "colors": {
+            "on-primary-fixed-variant": "#0039b5",
+            "tertiary-container": "#a73400",
+            "tertiary-fixed": "#ffdbcf",
+            "primary-fixed-dim": "#b7c4ff",
+            "surface-container": "#eaedff",
+            "secondary-fixed-dim": "#b7c4ff",
+            "inverse-surface": "#283044",
+            "tertiary-fixed-dim": "#ffb59c",
+            "on-surface-variant": "#434655",
+            "on-primary-fixed": "#001551",
+            "on-error": "#ffffff",
+            "primary-container": "#1d4ed8",
+            "on-background": "#131b2e",
+            "surface-tint": "#2151da",
+            "surface-container-lowest": "#ffffff",
+            "on-surface": "#131b2e",
+            "on-secondary-fixed": "#03164d",
+            "outline": "#747686",
+            "error": "#ba1a1a",
+            "surface-container-high": "#e2e7ff",
+            "surface": "#faf8ff",
+            "secondary-container": "#b0befe",
+            "on-tertiary-fixed-variant": "#832700",
+            "on-secondary-fixed-variant": "#35437b",
+            "on-secondary": "#ffffff",
+            "on-secondary-container": "#3d4c83",
+            "surface-container-low": "#f2f3ff",
+            "surface-bright": "#faf8ff",
+            "inverse-primary": "#b7c4ff",
+            "on-error-container": "#93000a",
+            "on-primary-container": "#cad3ff",
+            "surface-variant": "#dae2fd",
+            "on-tertiary": "#ffffff",
+            "surface-dim": "#d2d9f4",
+            "surface-container-highest": "#dae2fd",
+            "outline-variant": "#c4c5d7",
+            "on-tertiary-container": "#ffc9b7",
+            "tertiary": "#7f2500",
+            "primary-fixed": "#dce1ff",
+            "primary": "#0037b0",
+            "on-primary": "#ffffff",
+            "on-tertiary-fixed": "#390c00",
+            "background": "#faf8ff",
+            "error-container": "#ffdad6",
+            "inverse-on-surface": "#eef0ff",
+            "secondary-fixed": "#dce1ff",
+            "secondary": "#4d5b94"
+          },
+          "borderRadius": {
+            "DEFAULT": "0.25rem",
+            "lg": "0.5rem",
+            "xl": "0.75rem",
+            "full": "9999px"
+          },
+          "spacing": {
+            "space-xs": "0.25rem",
+            "space-sm": "0.5rem",
+            "space-md": "1rem",
+            "space-xl": "2rem",
+            "margin": "1.5rem",
+            "gutter": "1rem",
+            "space-lg": "1.5rem"
+          },
+          "fontFamily": {
+            "display-sm-mobile": ["Inter"],
+            "display-sm": ["Inter"],
+            "headline-sm": ["Inter"],
+            "headline-lg": ["Inter"],
+            "label-lg": ["Inter"],
+            "body-sm": ["Inter"],
+            "body-lg": ["Inter"],
+            "mono-sm": ["JetBrains Mono"],
+            "label-sm": ["Inter"],
+            "body-md": ["Inter"],
+            "mono-md": ["JetBrains Mono"],
+            "headline-md": ["Inter"],
+            "label-md": ["Inter"]
+          },
+          "fontSize": {
+            "display-sm-mobile": ["28px", { "lineHeight": "36px", "letterSpacing": "-0.02em", "fontWeight": "600" }],
+            "display-sm": ["36px", { "lineHeight": "44px", "letterSpacing": "-0.02em", "fontWeight": "600" }],
+            "headline-sm": ["16px", { "lineHeight": "24px", "letterSpacing": "-0.01em", "fontWeight": "600" }],
+            "headline-lg": ["24px", { "lineHeight": "32px", "letterSpacing": "-0.015em", "fontWeight": "600" }],
+            "label-lg": ["14px", { "lineHeight": "20px", "fontWeight": "500" }],
+            "body-sm": ["13px", { "lineHeight": "18px", "fontWeight": "400" }],
+            "body-lg": ["16px", { "lineHeight": "24px", "fontWeight": "400" }],
+            "mono-sm": ["12px", { "lineHeight": "16px", "fontWeight": "400" }],
+            "label-sm": ["11px", { "lineHeight": "14px", "letterSpacing": "0.02em", "fontWeight": "500" }],
+            "body-md": ["14px", { "lineHeight": "20px", "fontWeight": "400" }],
+            "mono-md": ["13px", { "lineHeight": "18px", "fontWeight": "500" }],
+            "headline-md": ["20px", { "lineHeight": "28px", "letterSpacing": "-0.01em", "fontWeight": "600" }],
+            "label-md": ["12px", { "lineHeight": "16px", "fontWeight": "500" }]
+          }
+        }
+      }
+    }
+  </script>
+<style>
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    .material-symbols-outlined {
+      font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 20;
+    }
+  </style>
+<style>
+    body {
+      min-height: max(884px, 100dvh);
+    }
+  </style>
+  </head>
+<body class="bg-surface-container-low min-h-screen flex items-center justify-center p-0 sm:p-4 font-body-md text-on-surface antialiased">
+<!-- 390px Mobile Phone Viewport -->
+<div class="w-full max-w-[390px] h-screen sm:h-[844px] bg-surface-container-lowest sm:rounded-xl sm:border sm:border-outline-variant sm:shadow-lg flex flex-col overflow-hidden relative">
+<!-- 1. Compact Top Bar -->
+<header class="h-12 px-3 bg-surface-container-lowest border-b border-outline-variant flex items-center justify-between gap-2 shrink-0 z-20">
+<!-- Left label -->
+<span class="font-label-md text-label-md text-on-surface-variant whitespace-nowrap">A4 · 18 colores</span>
+<!-- Center/inline progress bar -->
+<div class="flex items-center gap-1.5 flex-1 min-w-0 max-w-[104px]">
+<div class="w-full h-1.5 bg-surface-container rounded-full overflow-hidden">
+<div class="h-full bg-primary-container rounded-full transition-all duration-300" id="progress-bar-fill" style="width: 38%;"></div>
+</div>
+<span class="font-mono-sm text-mono-sm text-on-surface font-medium tabular-nums" id="progress-text">38%</span>
+</div>
+<!-- Right actions: Active pill toggle + Reset icon -->
+<div class="flex items-center gap-1.5 shrink-0">
+<button aria-pressed="true" class="h-7 px-2.5 rounded-full bg-primary-fixed/50 text-primary-container border border-primary-container font-label-sm text-label-sm flex items-center gap-1 transition-colors" id="toggle-progress-btn" type="button">
+<span>Marcar avance</span>
+</button>
+<button class="w-7 h-7 rounded-lg text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface flex items-center justify-center transition-colors" id="reset-btn" title="Reiniciar vista" type="button">
+<span class="material-symbols-outlined text-[18px]">restart_alt</span>
+</button>
+</div>
+</header>
+<!-- 2. Full-bleed Central Interactive SVG Canvas -->
+<main class="relative flex-1 bg-surface-container-lowest overflow-hidden flex items-center justify-center select-none">
+<div class="w-full h-full flex items-center justify-center transition-transform duration-200 ease-out origin-center" id="canvas-viewport" style="transform: scale(1);">
+<svg class="w-full h-full max-w-[360px] max-h-[480px]" id="pbn-svg" viewbox="0 0 360 480" xmlns="http://www.w3.org/2000/svg">
+<!-- Background frame -->
+<rect fill="#F8FAFC" height="456" rx="6" stroke="#CBD5E1" stroke-width="1" width="336" x="12" y="12"></rect>
+<!-- Hair / Top silhouette (Color 1 & 2) -->
+<path d="M90 120 C95 60, 150 40, 185 42 C230 44, 270 72, 275 130 C255 110, 220 96, 180 98 C140 100, 110 112, 90 120 Z" data-color="1" fill="#F1F5F9" stroke="#CBD5E1" stroke-width="1"></path>
+<path d="M90 120 C75 155, 76 205, 92 245 L112 225 C106 185, 108 150, 120 125 Z" data-color="2" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1"></path>
+<path d="M275 130 C288 165, 286 210, 270 245 L252 222 C258 188, 256 155, 246 128 Z" data-color="2" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1"></path>
+<!-- Forehead & Upper Face (Color 4 - Highlighted by default) -->
+<path d="M120 125 C140 105, 220 105, 246 128 L242 170 C210 162, 152 162, 122 170 Z" data-color="4" fill="#D29490" stroke="#CBD5E1" stroke-width="1"></path>
+<!-- Cheekbones & Mid-face (Color 4 - Highlighted by default) -->
+<path d="M122 170 C138 172, 155 182, 158 205 C154 226, 134 238, 116 230 C110 210, 112 188, 122 170 Z" data-color="4" fill="#D29490" stroke="#CBD5E1" stroke-width="1"></path>
+<path d="M242 170 C226 172, 210 182, 206 205 C210 226, 230 238, 248 230 C254 210, 252 188, 242 170 Z" data-color="4" fill="#D29490" stroke="#CBD5E1" stroke-width="1"></path>
+<!-- Nose bridge & tip (Color 3 & 5) -->
+<path d="M168 166 L194 166 L190 222 L172 222 Z" data-color="3" fill="#F1F5F9" stroke="#CBD5E1" stroke-width="1"></path>
+<path d="M166 222 L196 222 C194 236, 188 242, 181 242 C174 242, 168 236, 166 222 Z" data-color="5" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1"></path>
+<!-- Eyes & Brows (Color 1 & 6) -->
+<path d="M130 176 Q146 168 162 175 Q146 182 130 176 Z" data-color="1" fill="#F1F5F9" stroke="#CBD5E1" stroke-width="1"></path>
+<path d="M200 175 Q216 168 232 176 Q216 182 200 175 Z" data-color="1" fill="#F1F5F9" stroke="#CBD5E1" stroke-width="1"></path>
+<ellipse cx="146" cy="190" data-color="6" fill="#F8FAFC" rx="12" ry="6" stroke="#CBD5E1" stroke-width="1"></ellipse>
+<ellipse cx="216" cy="190" data-color="6" fill="#F8FAFC" rx="12" ry="6" stroke="#CBD5E1" stroke-width="1"></ellipse>
+<!-- Lips & Chin (Color 7 & 4) -->
+<path d="M156 258 Q181 248 206 258 Q181 274 156 258 Z" data-color="7" fill="#F1F5F9" stroke="#CBD5E1" stroke-width="1"></path>
+<path d="M126 238 C142 252, 152 278, 181 286 C210 278, 220 252, 236 238 L244 265 C224 298, 204 312, 181 314 C158 312, 138 298, 118 265 Z" data-color="4" fill="#D29490" stroke="#CBD5E1" stroke-width="1"></path>
+<!-- Neck & Collarbone (Color 5 & 4) -->
+<path d="M148 308 L214 308 L224 368 L138 368 Z" data-color="5" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1"></path>
+<path d="M138 368 L224 368 L262 396 L100 396 Z" data-color="4" fill="#D29490" stroke="#CBD5E1" stroke-width="1"></path>
+<!-- Shoulders / Garment (Color 8 & 2) -->
+<path d="M44 456 C52 406, 84 388, 118 386 L144 456 Z" data-color="8" fill="#F1F5F9" stroke="#CBD5E1" stroke-width="1"></path>
+<path d="M316 456 C308 406, 276 388, 242 386 L216 456 Z" data-color="8" fill="#F1F5F9" stroke="#CBD5E1" stroke-width="1"></path>
+<path d="M118 386 L242 386 L216 456 L144 456 Z" data-color="2" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1"></path>
+<!-- Region Numbers -->
+<g fill="#64748B" font-family="JetBrains Mono, monospace" font-size="9" pointer-events="none" text-anchor="middle">
+<text x="182" y="74">1</text>
+<text x="98" y="185">2</text>
+<text x="266" y="185">2</text>
+<text fill="#0F172A" font-weight="600" x="182" y="138">4</text>
+<text fill="#0F172A" font-weight="600" x="134" y="206">4</text>
+<text fill="#0F172A" font-weight="600" x="230" y="206">4</text>
+<text x="181" y="196">3</text>
+<text x="181" y="234">5</text>
+<text x="146" y="176">1</text>
+<text x="216" y="176">1</text>
+<text x="146" y="193">6</text>
+<text x="216" y="193">6</text>
+<text x="181" y="262">7</text>
+<text fill="#0F172A" font-weight="600" x="181" y="298">4</text>
+<text x="181" y="340">5</text>
+<text fill="#0F172A" font-weight="600" x="181" y="384">4</text>
+<text x="92" y="426">8</text>
+<text x="270" y="426">8</text>
+<text x="181" y="426">2</text>
+</g>
+</svg>
+</div>
+<!-- Floating Zoom Pill (Bottom-right of canvas) -->
+<div class="absolute bottom-3 right-3 bg-surface-container-lowest border border-outline-variant rounded-xl shadow-sm flex items-center p-0.5 gap-0.5 z-10">
+<button class="w-7 h-7 rounded-lg text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface flex items-center justify-center transition-colors" id="zoom-out-btn" title="Alejar" type="button">
+<span class="material-symbols-outlined text-[18px]">remove</span>
+</button>
+<button class="w-7 h-7 rounded-lg text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface flex items-center justify-center transition-colors" id="zoom-in-btn" title="Acercar" type="button">
+<span class="material-symbols-outlined text-[18px]">add</span>
+</button>
+<div class="w-px h-4 bg-outline-variant mx-0.5"></div>
+<button class="h-7 px-2 rounded-lg font-label-md text-label-md text-on-surface hover:bg-surface-container-low transition-colors" id="zoom-fit-btn" type="button">
+          Ajustar
+        </button>
+</div>
+</main>
+<!-- 3. Crisp Bottom Color Dock -->
+<footer class="bg-surface-container-lowest border-t border-outline-variant shadow-[0_-4px_16px_rgba(15,23,42,0.04)] px-3 pt-2.5 pb-3 shrink-0 z-20 flex flex-col gap-2.5">
+<!-- Active Color Row -->
+<div class="flex items-center justify-between gap-2">
+<div class="flex items-center gap-2 min-w-0">
+<div class="w-6 h-6 rounded-lg border border-outline-variant shrink-0" id="active-swatch" style="background-color: #D29490;"></div>
+<span class="font-mono-md text-mono-md text-on-surface truncate" id="active-color-info">#4 · #D29490 · 6.5%</span>
+</div>
+<button class="h-7 px-2.5 rounded-full bg-primary-fixed/60 hover:bg-primary-fixed text-primary-container font-label-md text-label-md whitespace-nowrap transition-colors" id="mark-complete-btn" type="button">
+          Marcar color completo
+        </button>
+</div>
+<!-- Horizontal Scrollable Strip of Color Chips -->
+<div class="flex items-center gap-2 overflow-x-auto no-scrollbar py-0.5 px-0.5" id="color-strip">
+<!-- Rendered by JS for interactive state -->
+</div>
+</footer>
+</div>
+<script>
+    (function () {
+      const colors = [
+        { id: 1, hex: "#2B3242", pct: "12.4%", completed: true },
+        { id: 2, hex: "#4E5D78", pct: "9.8%", completed: true },
+        { id: 3, hex: "#B98B7D", pct: "5.2%", completed: true },
+        { id: 4, hex: "#D29490", pct: "6.5%", completed: false },
+        { id: 5, hex: "#E6C7B8", pct: "8.1%", completed: false },
+        { id: 6, hex: "#3D4756", pct: "2.4%", completed: false },
+        { id: 7, hex: "#B85C5C", pct: "3.1%", completed: false },
+        { id: 8, hex: "#64748B", pct: "11.0%", completed: false }
+      ];
+
+      let activeColorId = 4;
+      let zoomLevel = 1;
+      let markProgressActive = true;
+
+      const colorStrip = document.getElementById("color-strip");
+      const activeSwatch = document.getElementById("active-swatch");
+      const activeColorInfo = document.getElementById("active-color-info");
+      const markCompleteBtn = document.getElementById("mark-complete-btn");
+      const progressBarFill = document.getElementById("progress-bar-fill");
+      const progressText = document.getElementById("progress-text");
+      const toggleProgressBtn = document.getElementById("toggle-progress-btn");
+      const canvasViewport = document.getElementById("canvas-viewport");
+      const svgRegions = document.querySelectorAll("#pbn-svg [data-color]");
+
+      function renderColorStrip() {
+        colorStrip.innerHTML = "";
+        colors.forEach((c) => {
+          const isActive = c.id === activeColorId;
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = `relative shrink-0 w-10 h-10 rounded-lg flex items-center justify-center transition-all ${
+            isActive
+              ? "ring-2 ring-primary-container ring-offset-2 ring-offset-surface-container-lowest"
+              : "border border-outline-variant hover:scale-105"
+          }`;
+          btn.style.backgroundColor = c.hex;
+          btn.setAttribute("aria-label", `Color ${c.id}`);
+
+          const label = document.createElement("span");
+          label.className = "font-mono-sm text-mono-sm font-semibold px-1 rounded bg-surface-container-lowest/85 text-on-surface";
+          label.textContent = `#${c.id}`;
+          btn.appendChild(label);
+
+          if (c.completed) {
+            const checkBadge = document.createElement("span");
+            checkBadge.className = "absolute -top-1 -right-1 w-4 h-4 rounded-full bg-primary-container text-on-primary flex items-center justify-center shadow-sm";
+            checkBadge.innerHTML = '<span class="material-symbols-outlined text-[12px]" style="font-variation-settings: \'FILL\' 1, \'wght\' 600;">check</span>';
+            btn.appendChild(checkBadge);
+          }
+
+          btn.addEventListener("click", () => {
+            activeColorId = c.id;
+            updateUI();
+          });
+
+          colorStrip.appendChild(btn);
+        });
+      }
+
+      function updateCanvasHighlights() {
+        const activeColor = colors.find((c) => c.id === activeColorId);
+        svgRegions.forEach((el) => {
+          const regionColorId = Number(el.getAttribute("data-color"));
+          if (regionColorId === activeColorId) {
+            el.setAttribute("fill", activeColor.hex);
+          } else {
+            el.setAttribute("fill", regionColorId % 2 === 0 ? "#F8FAFC" : "#F1F5F9");
+          }
+        });
+      }
+
+      function updateProgress() {
+        const completedCount = colors.filter((c) => c.completed).length;
+        const pct = Math.round((completedCount / colors.length) * 100);
+        progressBarFill.style.width = `${pct}%`;
+        progressText.textContent = `${pct}%`;
+      }
+
+      function updateUI() {
+        const activeColor = colors.find((c) => c.id === activeColorId);
+        activeSwatch.style.backgroundColor = activeColor.hex;
+        activeColorInfo.textContent = `#${activeColor.id} · ${activeColor.hex} · ${activeColor.pct}`;
+        markCompleteBtn.textContent = activeColor.completed ? "Color completado" : "Marcar color completo";
+        renderColorStrip();
+        updateCanvasHighlights();
+        updateProgress();
+      }
+
+      markCompleteBtn.addEventListener("click", () => {
+        const activeColor = colors.find((c) => c.id === activeColorId);
+        activeColor.completed = !activeColor.completed;
+        updateUI();
+      });
+
+      toggleProgressBtn.addEventListener("click", () => {
+        markProgressActive = !markProgressActive;
+        toggleProgressBtn.setAttribute("aria-pressed", String(markProgressActive));
+        if (markProgressActive) {
+          toggleProgressBtn.className = "h-7 px-2.5 rounded-full bg-primary-fixed/50 text-primary-container border border-primary-container font-label-sm text-label-sm flex items-center gap-1 transition-colors";
+        } else {
+          toggleProgressBtn.className = "h-7 px-2.5 rounded-full bg-surface-container-low text-on-surface-variant border border-outline-variant font-label-sm text-label-sm flex items-center gap-1 transition-colors";
+        }
+      });
+
+      document.getElementById("zoom-in-btn").addEventListener("click", () => {
+        zoomLevel = Math.min(2.2, +(zoomLevel + 0.2).toFixed(1));
+        canvasViewport.style.transform = `scale(${zoomLevel})`;
+      });
+
+      document.getElementById("zoom-out-btn").addEventListener("click", () => {
+        zoomLevel = Math.max(0.8, +(zoomLevel - 0.2).toFixed(1));
+        canvasViewport.style.transform = `scale(${zoomLevel})`;
+      });
+
+      document.getElementById("zoom-fit-btn").addEventListener("click", () => {
+        zoomLevel = 1;
+        canvasViewport.style.transform = "scale(1)";
+      });
+
+      document.getElementById("reset-btn").addEventListener("click", () => {
+        zoomLevel = 1;
+        canvasViewport.style.transform = "scale(1)";
+        activeColorId = 4;
+        updateUI();
+      });
+
+      updateUI();
+    })();
+  </script>
+</body></html>
