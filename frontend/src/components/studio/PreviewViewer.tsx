@@ -357,7 +357,7 @@ export function PreviewViewer({
       </div>
 
       {stats ? (
-        <div className="studio-dimensions mono">
+        <div className="studio-dimensions tabular">
           {formatMm(stats.width_mm)} × {formatMm(stats.height_mm)} mm · {formatPaperLabel(paperFormat)}
         </div>
       ) : null}
@@ -381,7 +381,7 @@ export function PreviewViewer({
           >
             <Icon name="minus" />
           </button>
-          <span className="studio-zoom-value mono">{Math.round(zoom * 100)}%</span>
+          <span className="studio-zoom-value tabular">{Math.round(zoom * 100)}%</span>
           <button
             type="button"
             className="icon-btn"

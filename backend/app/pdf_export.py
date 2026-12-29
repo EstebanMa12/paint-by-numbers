@@ -12,6 +12,7 @@ from reportlab.pdfgen import canvas
 from app.formats import CANVAS_SAFE_MARGIN_MM, is_canvas_format
 from app.pipeline import PipelineResult, format_detail_scale
 from app.schemas import PaperFormat, PaletteColor
+from app.theme import THEME
 
 
 def make_qr_png(url: str) -> bytes:
@@ -23,7 +24,7 @@ def make_qr_png(url: str) -> bytes:
     )
     qr.add_data(url)
     qr.make(fit=True)
-    img = qr.make_image(fill_color="black", back_color="white").convert("RGB")
+    img = qr.make_image(fill_color=THEME.primary, back_color=THEME.canvas).convert("RGB")
     buf = io.BytesIO()
     img.save(buf, format="PNG")
     return buf.getvalue()
@@ -73,11 +74,11 @@ def _draw_template(
     draw_w: float,
     draw_h: float,
 ) -> None:
-    c.setStrokeColor(HexColor("#BDBDBD"))
+    c.setStrokeColor(HexColor(THEME.border_strong))
     c.setLineWidth(0.5)
     c.rect(offset_x, offset_y, draw_w, draw_h, stroke=1, fill=0)
 
-    c.setStrokeColor(HexColor("#A3A3A3"))
+    c.setStrokeColor(HexColor(THEME.canvas_line))
     c.setLineWidth(0.35)
     c.setLineCap(1)
     c.setLineJoin(1)
@@ -92,7 +93,7 @@ def _draw_template(
     format_scale = format_detail_scale(result.width_mm, result.height_mm)
     min_font_mm = 1.25 * format_scale
     max_font_mm = 3.6 * format_scale
-    c.setFillColor(HexColor("#334155"))
+    c.setFillColor(HexColor(THEME.canvas_ink))
     for r in result.regions:
         if not r.readable:
             continue
@@ -118,16 +119,17 @@ def _draw_qr_footer(
     qr_y = margin
     c.drawImage(ImageReader(io.BytesIO(qr_png_bytes)), qr_x, qr_y, width=qr_size, height=qr_size)
 
-    c.setFillColor(HexColor("#333333"))
+    c.setFillColor(HexColor(THEME.primary))
     c.setFont("Helvetica-Bold", 9)
     c.drawString(margin, margin + 10 * mm, f"Paint by Numbers · Formato {paper_format} · {palette_count} colores")
-    c.setFillColor(HexColor("#666666"))
+    c.setFillColor(HexColor(THEME.text_muted))
     c.setFont("Helvetica", 7.5)
     c.drawString(
         margin,
         margin + 5 * mm,
         "Escanea el QR con tu celular para abrir el asistente interactivo sin login y resaltar cada color.",
     )
+    c.setFillColor(HexColor(THEME.primary))
     c.drawString(margin, margin + 1 * mm, assistant_url)
 
 
@@ -199,15 +201,15 @@ def _draw_palette_table(
 
         r, g, b = color.rgb
         c.setFillColor(Color(r / 255.0, g / 255.0, b / 255.0))
-        c.setStrokeColor(HexColor("#CCCCCC"))
+        c.setStrokeColor(HexColor(THEME.border_strong))
         c.setLineWidth(0.4)
         c.roundRect(x, y, swatch_w, swatch_draw_h, 1 * mm, stroke=1, fill=1)
 
         number, details = entries[idx]
-        c.setFillColor(HexColor("#222222"))
+        c.setFillColor(HexColor(THEME.text))
         c.setFont("Helvetica-Bold", font_number)
         c.drawString(x + swatch_w + 2 * mm, y + 1.4 * mm, number)
-        c.setFillColor(HexColor("#555555"))
+        c.setFillColor(HexColor(THEME.text_muted))
         c.setFont("Helvetica", font_details)
         c.drawString(x + details_offset, y + 1.4 * mm, details)
 
@@ -229,9 +231,11 @@ def _draw_color_guide_page(
     assistant_url: str | None = None,
     qr_png_bytes: bytes | None = None,
 ) -> None:
-    c.setFillColor(HexColor("#222222"))
+    c.setFillColor(HexColor(THEME.primary))
     c.setFont("Helvetica-Bold", 12)
     c.drawString(margin, page_h - margin - 4 * mm, "Guía de color y paleta numerada")
+    c.setFillColor(HexColor(THEME.accent))
+    c.rect(margin, page_h - margin - 6 * mm, 18 * mm, 0.8 * mm, stroke=0, fill=1)
 
     sim_bytes = _encode_reference_png(result)
     cols = 4 if len(result.palette) > 36 else 3
@@ -327,7 +331,7 @@ def _build_canvas_pdf(
     _draw_template(c, result, 0.0, 0.0, scale_pt, page_w, page_h)
 
     inset = CANVAS_SAFE_MARGIN_MM * mm
-    c.setStrokeColor(HexColor("#D4D4D4"))
+    c.setStrokeColor(HexColor(THEME.border_strong))
     c.setDash(2, 2)
     c.setLineWidth(0.4)
     c.rect(inset, inset, page_w - 2 * inset, page_h - 2 * inset, stroke=1, fill=0)

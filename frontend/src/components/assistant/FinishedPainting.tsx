@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { themeColor } from '../../theme/themeColor'
 import type { ProjectPayload } from '../../types/api'
 
 type FinishedPaintingProps = {
@@ -16,16 +17,17 @@ async function downloadPainting(project: ProjectPayload): Promise<void> {
   if (!ctx) {
     throw new Error('No se pudo crear la imagen.')
   }
-  ctx.fillStyle = '#ffffff'
+  ctx.fillStyle = themeColor('canvas')
   ctx.fillRect(0, 0, canvas.width, canvas.height)
   ctx.scale(canvas.width / project.width_mm, canvas.height / project.height_mm)
   ctx.lineJoin = 'round'
   ctx.lineWidth = 0.22
 
   const colors = new Map(project.palette.map((color) => [color.index, color.hex]))
+  const fallback = themeColor('canvas-fallback')
   for (const region of project.regions) {
     if (!region.path.trim()) continue
-    const color = colors.get(region.color_index) ?? '#c8bfb2'
+    const color = colors.get(region.color_index) ?? fallback
     const path = new Path2D(region.path)
     ctx.fillStyle = color
     ctx.strokeStyle = color
@@ -69,7 +71,7 @@ export function FinishedPainting({ project, debug, onEdit }: FinishedPaintingPro
     <aside className="finished-panel" aria-label="Pintura terminada">
       <div className="finished-heading">
         <h2>Pintura</h2>
-        <span className="mono">100 %</span>
+        <span className="tabular">100 %</span>
       </div>
       <div className="finished-copy" role="status">
         <span className="finished-kicker">Terminada</span>

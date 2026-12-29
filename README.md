@@ -87,6 +87,59 @@ CORS acepta `localhost`, `127.0.0.1`, orígenes `192.168.x.x:5173` y el origen d
 
 La paleta final puede tener menos colores que el valor del control si el pipeline fusiona tonos parecidos.
 
+## Tema visual
+
+Todos los colores, radios, sombras y tipografías de la interfaz están en `frontend/src/theme/tokens.css`. Los componentes solo usan esas variables.
+
+| Token | Valor | Uso |
+| --- | --- | --- |
+| `--color-primary` | `#2355D6` | Acciones principales, enlaces y selección |
+| `--color-primary-hover` | `#1A43B0` | Estado hover de la acción principal |
+| `--color-primary-soft` | `#EEF4FF` | Fondo de elementos seleccionados |
+| `--color-on-primary` | `#FFFFFF` | Texto sobre `--color-primary` o `--color-success` |
+| `--color-accent` | `#F5A623` | Solo fondos y adornos |
+| `--color-accent-soft` | `#FFF5DB` | Fondo de avisos destacados |
+| `--color-accent-ink` | `#7A4B00` | Texto sobre `--color-accent-soft` |
+| `--color-bg` | `#F8F9FB` | Fondo general |
+| `--color-surface` | `#FFFFFF` | Paneles y tarjetas |
+| `--color-surface-subtle` | `#F1F3F7` | Superficies secundarias y hover |
+| `--color-border` / `--color-border-strong` | `#E2E6EE` / `#C9D0DC` | Bordes |
+| `--color-text` / `--color-text-muted` | `#181C24` / `#555E6D` | Texto principal y secundario |
+| `--color-success` | `#16803C` | Éxito y avance completado |
+| `--color-warning` | `#B45309` | Advertencias |
+| `--color-danger` | `#DC2626` | Errores |
+| `--color-canvas*` | varios | Lienzo de la obra, líneas y números |
+| `--radius` | `12px` | Radio base; `--radius-xs`, `--radius-sm` y `--radius-lg` se calculan a partir de él |
+| `--shadow-sm`, `--shadow`, `--shadow-lg` | — | Sombras suaves |
+
+`--color-accent` no alcanza contraste AA como texto, así que solo se usa de fondo o adorno. Los estados tienen variantes `-soft` para fondos. Las transparencias y sombras se derivan de los colores base con `color-mix()`.
+
+### Tipografía
+
+| Token | Fuente | Pesos | Uso |
+| --- | --- | --- | --- |
+| `--font-heading` | Plus Jakarta Sans | 500, 600, 700 y 800 | Títulos `h1`–`h6` (700 por defecto) |
+| `--font-body` | DM Sans | 400 a 700 | Texto general, controles y números |
+
+Las cifras usan la clase `.tabular`, que mantiene DM Sans con números de ancho fijo. Ambas fuentes se cargan desde `frontend/index.html`.
+
+### Usar el tema en componentes
+
+- En CSS: `color: var(--color-primary);`.
+- En SVG: `style={{ fill: 'var(--color-primary)' }}`.
+- En canvas 2D: `themeColor('canvas')`, de `frontend/src/theme/themeColor.ts`.
+- Los colores de la paleta de cada obra llegan del backend.
+
+`pnpm lint` rechaza colores literales (hex, `rgb()`, `hsl()`) en TS, TSX y en cualquier CSS distinto de `tokens.css`, y avisa si una variable CSS no está definida.
+
+### Cambiar o crear un tema
+
+1. Para cambiar el tema por defecto, edita los valores de `:root` en `frontend/src/theme/tokens.css`.
+2. Actualiza los mismos colores en `backend/app/theme.py`, que usa el PDF y el QR. `uv run pytest` falla si ambos archivos no coinciden. Los proyectos ya generados conservan su PDF anterior.
+3. Para un tema alternativo, agrega en `tokens.css` un bloque `[data-theme="nombre"]` con los tokens que cambian. Hay un ejemplo llamado `bosque`.
+4. Actívalo en `frontend/index.html` con `<html lang="es" data-theme="nombre">` o en ejecución con `document.documentElement.dataset.theme = 'nombre'`.
+5. Comprueba que el texto tenga contraste AA (4,5:1) sobre sus fondos.
+
 ## API
 
 La API local vive en `http://127.0.0.1:8000`.

@@ -104,7 +104,7 @@ export function KitSummary({
             </div>
             <div>
               <dt>Colores</dt>
-              <dd className="mono">{numColors}</dd>
+              <dd className="tabular">{numColors}</dd>
             </div>
             <div>
               <dt>Empaque</dt>

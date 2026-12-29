@@ -60,9 +60,9 @@ export function PalettePanel({
         {showPalette && stats ? (
           <div className="studio-stats">
             <span>
-              <span className="mono">{stats.region_count.toLocaleString('es-ES')}</span>{' '}
+              <span className="tabular">{stats.region_count.toLocaleString('es-ES')}</span>{' '}
               regiones ·{' '}
-              <span className="mono">{formatPct(stats.readable_labels_pct)}</span> legibles
+              <span className="tabular">{formatPct(stats.readable_labels_pct)}</span> legibles
             </span>
             <span className="studio-stats-dot" aria-hidden="true" />
           </div>
@@ -94,14 +94,14 @@ export function PalettePanel({
                   onClick={() => toggleColor(color.index)}
                 >
                   <span className="studio-swatch" style={{ background: color.hex }} />
-                  <span className="studio-palette-index mono">#{color.index}</span>
+                  <span className="studio-palette-index tabular">#{color.index}</span>
                   {debug ? (
-                    <span className="studio-palette-hex mono">{color.hex.toUpperCase()}</span>
+                    <span className="studio-palette-hex tabular">{color.hex.toUpperCase()}</span>
                   ) : null}
                   <span className="studio-palette-bar" aria-hidden="true">
                     <span style={{ width: `${(color.area_pct / maxArea) * 100}%` }} />
                   </span>
-                  <span className="studio-palette-area mono">{formatPct(color.area_pct)}</span>
+                  <span className="studio-palette-area tabular">{formatPct(color.area_pct)}</span>
                 </button>
               </li>
             ))}
@@ -121,7 +121,7 @@ export function PalettePanel({
                   }
                   onClick={() => toggleColor(color.index)}
                 >
-                  <span className="studio-palette-swatch-number mono">{color.index}</span>
+                  <span className="studio-palette-swatch-number tabular">{color.index}</span>
                 </button>
               </li>
             ))}

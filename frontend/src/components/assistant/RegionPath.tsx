@@ -21,10 +21,9 @@ function RegionPathComponent({
   return (
     <path
       d={region.path}
-      fill={fill}
+      style={{ fill, stroke: hideStroke ? 'none' : stroke }}
       fillOpacity={opacity}
       fillRule="evenodd"
-      stroke={hideStroke ? 'none' : stroke}
       strokeWidth={hideStroke ? 0 : strokeWidth}
       data-region-id={region.id}
     />

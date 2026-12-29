@@ -128,7 +128,7 @@ export function KitOrderForm({
             </h2>
             <p className="muted export-subtitle">
               {formatPaperLabel(paperFormat)} · {formatFinishLabel(finish)} ·{' '}
-              <span className="mono">{numColors}</span> colores
+              <span className="tabular">{numColors}</span> colores
             </p>
           </div>
           <button
@@ -145,11 +145,11 @@ export function KitOrderForm({
           <div className="kit-order-confirm">
             <p>
               Recibimos tu solicitud. El pedido quedó guardado con el identificador{' '}
-              <span className="mono">{order.order_id}</span>.
+              <span className="tabular">{order.order_id}</span>.
             </p>
             <p className="muted studio-small">
               Fecha de registro:{' '}
-              <span className="mono">{new Date(order.created_at).toLocaleString('es-ES')}</span>
+              <span className="tabular">{new Date(order.created_at).toLocaleString('es-ES')}</span>
             </p>
             <button type="button" className="btn btn-primary" onClick={onClose}>
               Cerrar

@@ -37,7 +37,7 @@ function RegionLabelComponent({
       fontSize={labelFontSizeMm(region.label_radius, formatScale)}
       textAnchor="middle"
       dominantBaseline="central"
-      fill={fill}
+      style={{ fill }}
       opacity={opacity}
     >
       {region.color_index}

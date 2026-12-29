@@ -111,7 +111,7 @@ export function GenerateResult({
             <h2 id="export-title">Plantilla lista para imprimir</h2>
             <p className="muted export-subtitle">
               {formatPaperLabel(paperFormat)} {landscape ? 'horizontal' : 'vertical'} ·{' '}
-              <span className="mono">
+              <span className="tabular">
                 {formatMm(width)} × {formatMm(height)} mm
               </span>{' '}
               · {result.palette.length} colores ·{' '}
@@ -134,7 +134,7 @@ export function GenerateResult({
               <div className="export-sheet" style={sheetStyle}>
                 <div className="export-sheet-head">
                   <span>Pág. 1 · Plantilla</span>
-                  <span className="mono">{formatPaperLabel(paperFormat)}</span>
+                  <span className="tabular">{formatPaperLabel(paperFormat)}</span>
                 </div>
                 <div className="export-sheet-template">
                   <img
@@ -144,7 +144,7 @@ export function GenerateResult({
                   />
                 </div>
                 <div className="export-sheet-foot">
-                  <span className="mono">
+                  <span className="tabular">
                     {result.stats.region_count.toLocaleString('es-ES')} reg ·{' '}
                     {result.palette.length} col
                   </span>
@@ -174,7 +174,7 @@ export function GenerateResult({
                       }
                     >
                       <span style={{ background: color.hex }} />
-                      <span className="mono">{color.index}</span>
+                      <span className="tabular">{color.index}</span>
                     </li>
                   ))}
                 </ul>

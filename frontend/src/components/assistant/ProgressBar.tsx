@@ -60,7 +60,7 @@ export function ProgressBar({ paintedCount, totalCount }: ProgressBarProps) {
           style={{ width: progressBarWidth(paintedCount, totalCount) }}
         />
       </div>
-      <span className="progress-value mono">{percentLabel.replace(' ', '')}</span>
+      <span className="progress-value tabular">{percentLabel.replace(' ', '')}</span>
     </div>
   )
 }

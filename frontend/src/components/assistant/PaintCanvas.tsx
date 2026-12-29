@@ -35,12 +35,13 @@ type RegionAppearance = {
   strokeWidth: number
 }
 
-const TEMPLATE_FILL = '#ffffff'
-const TEMPLATE_STROKE = '#94a3b8'
-const HIGHLIGHT_STROKE = '#1d4ed8'
-const LABEL_INK = '#334155'
-const LABEL_INK_DARK = '#0f172a'
-const LABEL_INK_LIGHT = '#ffffff'
+const TEMPLATE_FILL = 'var(--color-canvas)'
+const TEMPLATE_STROKE = 'var(--color-canvas-line)'
+const HIGHLIGHT_STROKE = 'var(--color-primary)'
+const LABEL_INK = 'var(--color-canvas-ink)'
+const LABEL_INK_DARK = 'var(--color-canvas-ink-dark)'
+const LABEL_INK_LIGHT = 'var(--color-canvas-ink-light)'
+const ARTWORK_FRAME = { fill: TEMPLATE_FILL, stroke: 'var(--color-border)' }
 
 function hasDrawablePath(region: RegionVector): boolean {
   return region.path.trim().length > 0
@@ -48,7 +49,7 @@ function hasDrawablePath(region: RegionVector): boolean {
 
 function paletteHex(palette: PaletteColor[], colorIndex: number): string {
   const match = palette.find((color) => color.index === colorIndex)
-  return match?.hex ?? '#c8bfb2'
+  return match?.hex ?? 'var(--color-canvas-fallback)'
 }
 
 function hexLuminance(hex: string): number {
@@ -229,7 +230,7 @@ export function PaintCanvas({
             <>
               <defs>
                 <filter id={shadowId} x="-10%" y="-10%" width="120%" height="120%">
-                  <feDropShadow dx="0" dy="1.2" stdDeviation="2.2" floodColor="#0f172a" floodOpacity="0.12" />
+                  <feDropShadow dx="0" dy="1.2" stdDeviation="2.2" style={{ floodColor: 'var(--shadow-color)' }} floodOpacity="0.12" />
                 </filter>
               </defs>
               <rect
@@ -238,8 +239,7 @@ export function PaintCanvas({
                 width={project.width_mm + 8}
                 height={project.height_mm + 8}
                 rx={1.5}
-                fill="#ffffff"
-                stroke="#e2e8f0"
+                style={ARTWORK_FRAME}
                 strokeWidth={0.4}
                 filter={`url(#${shadowId})`}
                 pointerEvents="none"
@@ -251,8 +251,7 @@ export function PaintCanvas({
             y={0}
             width={project.width_mm}
             height={project.height_mm}
-            fill="#ffffff"
-            stroke="#e2e8f0"
+            style={ARTWORK_FRAME}
             strokeWidth={0.4}
           />
           <g className="region-layer">
@@ -283,6 +282,7 @@ export function PaintCanvas({
           {useSharedBoundaries && !finished && sharedBoundaries ? (
             <g
               className="boundary-layer"
+              style={{ stroke: TEMPLATE_STROKE }}
               pointerEvents="none"
               aria-hidden="true"
             >
@@ -291,7 +291,6 @@ export function PaintCanvas({
                   key={`boundary-${index}`}
                   d={path}
                   fill="none"
-                  stroke={TEMPLATE_STROKE}
                   strokeWidth={0.28}
                   strokeLinejoin="round"
                   strokeLinecap="round"
@@ -300,7 +299,12 @@ export function PaintCanvas({
             </g>
           ) : null}
           {!finished && selectedColor !== null ? (
-            <g className="highlight-layer" pointerEvents="none" aria-hidden="true">
+            <g
+              className="highlight-layer"
+              style={{ stroke: HIGHLIGHT_STROKE }}
+              pointerEvents="none"
+              aria-hidden="true"
+            >
               {drawableRegions
                 .filter(
                   (region) =>
@@ -312,7 +316,6 @@ export function PaintCanvas({
                     d={region.path}
                     fill="none"
                     fillRule="evenodd"
-                    stroke={HIGHLIGHT_STROKE}
                     strokeWidth={1.8}
                     strokeLinejoin="round"
                     vectorEffect="non-scaling-stroke"

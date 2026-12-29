@@ -203,7 +203,7 @@ export function CropEditor({
                 value={zoom}
                 onChange={(event) => applyZoom(Number(event.target.value))}
               />
-              <span className="mono">{Math.round(zoom * 100)}%</span>
+              <span className="tabular">{Math.round(zoom * 100)}%</span>
             </label>
             {canvas ? (
               <p className="muted studio-small">

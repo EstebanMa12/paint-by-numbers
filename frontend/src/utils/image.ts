@@ -1,3 +1,4 @@
+import { themeColor } from '../theme/themeColor'
 import type { CropBox, ImageDimensions } from '../types/api'
 
 const ACCEPTED_TYPES = new Set(['image/jpeg', 'image/png'])
@@ -88,7 +89,7 @@ export async function makePreviewFile(
     if (!ctx) {
       return { file, cropApplied: false }
     }
-    ctx.fillStyle = '#ffffff'
+    ctx.fillStyle = themeColor('canvas')
     ctx.fillRect(0, 0, width, height)
     ctx.drawImage(
       image,

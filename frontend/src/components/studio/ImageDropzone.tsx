@@ -100,7 +100,7 @@ export function ImageDropzone({
                 {fileName}
               </p>
               {dimensions?.url === originalUrl ? (
-                <p className="studio-file-size mono">
+                <p className="studio-file-size tabular">
                   {dimensions.width} × {dimensions.height} px
                 </p>
               ) : null}

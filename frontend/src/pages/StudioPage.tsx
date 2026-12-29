@@ -379,7 +379,7 @@ export function StudioPage() {
     statusClass += ' is-ready'
     statusContent = debug ? (
       <>
-        Listo · <span className="mono">{formatMs(stats.processing_ms)}</span>
+        Listo · <span className="tabular">{formatMs(stats.processing_ms)}</span>
       </>
     ) : (
       'Listo'

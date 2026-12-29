@@ -285,7 +285,7 @@ export function AssistantPage() {
             )}
           </h1>
           {project ? (
-            <span className="assistant-dimensions mono">
+            <span className="assistant-dimensions tabular">
               {formatMm(project.width_mm)} × {formatMm(project.height_mm)} mm
             </span>
           ) : null}

@@ -288,7 +288,7 @@ export function StudioControls({
         <div className="field">
           <div className="field-heading">
             <span className="field-label">Cantidad de colores</span>
-            <output className="color-count mono">{params.num_colors}</output>
+            <output className="color-count tabular">{params.num_colors}</output>
           </div>
           {canvasMode ? (
             <div className="canvas-color-presets" role="group" aria-label="Presets de colores del lienzo">
@@ -323,12 +323,12 @@ export function StudioControls({
                 <summary>Ajustes avanzados</summary>
                 <div className="field-heading">
                   <label htmlFor="studio-color-count">Control libre</label>
-                  <output className="color-count mono" htmlFor="studio-color-count">
+                  <output className="color-count tabular" htmlFor="studio-color-count">
                     {params.num_colors}
                   </output>
                 </div>
                 <div className="studio-slider">
-                  <span className="mono">{NUM_COLORS_MIN}</span>
+                  <span className="tabular">{NUM_COLORS_MIN}</span>
                   <input
                     id="studio-color-count"
                     type="range"
@@ -338,7 +338,7 @@ export function StudioControls({
                     value={params.num_colors}
                     onChange={handleColors}
                   />
-                  <span className="mono">{NUM_COLORS_MAX}</span>
+                  <span className="tabular">{NUM_COLORS_MAX}</span>
                 </div>
                 <label className="studio-face-toggle studio-debug-toggle">
                   <input

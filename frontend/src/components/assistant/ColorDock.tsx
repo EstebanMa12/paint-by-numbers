@@ -44,7 +44,7 @@ export function ColorDock({
     >
       <div className="color-dock-heading">
         <h2>Colores</h2>
-        <span className="muted mono">{palette.length}</span>
+        <span className="muted tabular">{palette.length}</span>
       </div>
 
       <div className="color-dock-active">
@@ -55,7 +55,7 @@ export function ColorDock({
               style={{ background: active.hex }}
               aria-hidden="true"
             />
-            <span className="active-color-info mono">
+            <span className="active-color-info tabular">
               #{active.index}
               {debug ? ` · ${active.hex.toUpperCase()}` : ''}
               {' · '}
@@ -94,7 +94,7 @@ export function ColorDock({
 
       {activeProgress ? (
         <p className="color-dock-detail">
-          <span className="mono">
+          <span className="tabular">
             {activeProgress.painted}/{activeProgress.total}
           </span>{' '}
           regiones pintadas con este color
@@ -131,7 +131,7 @@ export function ColorDock({
                 onSelectColor(color.index)
               }}
             >
-              <span className="color-chip-number mono">{color.index}</span>
+              <span className="color-chip-number tabular">{color.index}</span>
               {complete ? (
                 <span className="color-chip-check" aria-hidden="true">
                   <Icon name="check" size={10} />

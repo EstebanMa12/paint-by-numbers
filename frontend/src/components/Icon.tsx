@@ -42,10 +42,10 @@ export function BrandMark() {
   return (
     <span className="brand-mark" aria-hidden="true">
       <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
-        <rect x="1.5" y="1.5" width="5.5" height="5.5" rx="1" fill="#1D4ED8" />
-        <rect x="9" y="1.5" width="5.5" height="5.5" rx="1" fill="#64748B" fillOpacity=".4" />
-        <rect x="1.5" y="9" width="5.5" height="5.5" rx="1" fill="#64748B" fillOpacity=".4" />
-        <rect x="9" y="9" width="5.5" height="5.5" rx="1" fill="#1D4ED8" fillOpacity=".65" />
+        <rect x="1.5" y="1.5" width="5.5" height="5.5" rx="1" style={{ fill: 'var(--color-primary)' }} />
+        <rect x="9" y="1.5" width="5.5" height="5.5" rx="1" style={{ fill: 'var(--color-primary)' }} fillOpacity=".45" />
+        <rect x="1.5" y="9" width="5.5" height="5.5" rx="1" style={{ fill: 'var(--color-accent)' }} />
+        <rect x="9" y="9" width="5.5" height="5.5" rx="1" style={{ fill: 'var(--color-primary)' }} />
       </svg>
     </span>
   )
