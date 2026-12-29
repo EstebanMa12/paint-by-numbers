@@ -1,0 +1,248 @@
+from __future__ import annotations
+
+import cv2
+import numpy as np
+
+MIN_COLOR_DELTA = 8.0
+
+
+def to_real_lab(lab: np.ndarray) -> np.ndarray:
+    """Convierte Lab de OpenCV (escala 8 bits) a CIELAB estándar."""
+    out = np.asarray(lab, dtype=np.float64).copy()
+    out[..., 0] *= 100.0 / 255.0
+    out[..., 1:] -= 128.0
+    return out
+
+
+def ciede2000(lab1: np.ndarray, lab2: np.ndarray) -> np.ndarray:
+    """Diferencia perceptual CIEDE2000 entre colores CIELAB estándar."""
+    x = np.asarray(lab1, dtype=np.float64)
+    y = np.asarray(lab2, dtype=np.float64)
+    l1, a1, b1 = x[..., 0], x[..., 1], x[..., 2]
+    l2, a2, b2 = y[..., 0], y[..., 1], y[..., 2]
+
+    c1 = np.hypot(a1, b1)
+    c2 = np.hypot(a2, b2)
+    cb = (c1 + c2) / 2.0
+    g = 0.5 * (1.0 - np.sqrt(cb**7 / (cb**7 + 25.0**7)))
+    a1p = (1.0 + g) * a1
+    a2p = (1.0 + g) * a2
+    c1p = np.hypot(a1p, b1)
+    c2p = np.hypot(a2p, b2)
+    h1 = np.degrees(np.arctan2(b1, a1p)) % 360.0
+    h2 = np.degrees(np.arctan2(b2, a2p)) % 360.0
+
+    dl = l2 - l1
+    dc = c2p - c1p
+    dh = h2 - h1
+    dh = np.where(dh > 180.0, dh - 360.0, dh)
+    dh = np.where(dh < -180.0, dh + 360.0, dh)
+    dh = np.where(c1p * c2p == 0, 0.0, dh)
+    d_h = 2.0 * np.sqrt(c1p * c2p) * np.sin(np.radians(dh / 2.0))
+
+    lb = (l1 + l2) / 2.0
+    cbp = (c1p + c2p) / 2.0
+    hb = (h1 + h2) / 2.0
+    hb = np.where(
+        np.abs(h1 - h2) > 180.0,
+        np.where(h1 + h2 < 360.0, hb + 180.0, hb - 180.0),
+        hb,
+    )
+    hb = np.where(c1p * c2p == 0, h1 + h2, hb)
+
+    t = (
+        1.0
+        - 0.17 * np.cos(np.radians(hb - 30.0))
+        + 0.24 * np.cos(np.radians(2.0 * hb))
+        + 0.32 * np.cos(np.radians(3.0 * hb + 6.0))
+        - 0.20 * np.cos(np.radians(4.0 * hb - 63.0))
+    )
+    sl = 1.0 + 0.015 * (lb - 50.0) ** 2 / np.sqrt(20.0 + (lb - 50.0) ** 2)
+    sc = 1.0 + 0.045 * cbp
+    sh = 1.0 + 0.015 * cbp * t
+    rt = (
+        -2.0
+        * np.sqrt(cbp**7 / (cbp**7 + 25.0**7))
+        * np.sin(np.radians(60.0 * np.exp(-(((hb - 275.0) / 25.0) ** 2))))
+    )
+    return np.sqrt(
+        (dl / sl) ** 2
+        + (dc / sc) ** 2
+        + (d_h / sh) ** 2
+        + rt * (dc / sc) * (d_h / sh)
+    )
+
+
+def palette_distances(centers: np.ndarray) -> np.ndarray:
+    real = to_real_lab(centers)
+    return ciede2000(real[:, None, :], real[None, :, :])
+
+
+def assign_labels(flat: np.ndarray, centers: np.ndarray) -> np.ndarray:
+    labels = np.empty(len(flat), dtype=np.int32)
+    chunk = 100_000
+    for start in range(0, len(flat), chunk):
+        end = min(start + chunk, len(flat))
+        diff = flat[start:end, None, :] - centers[None, :, :]
+        labels[start:end] = np.argmin(np.einsum("ijk,ijk->ij", diff, diff), axis=1)
+    return labels
+
+
+def merge_similar_centers(
+    centers: np.ndarray, counts: np.ndarray
+) -> tuple[np.ndarray, np.ndarray]:
+    """Fusiona los pares más parecidos y devuelve centros y mapeo de etiquetas."""
+    groups: list[dict] = []
+    for i in range(len(centers)):
+        if counts[i] > 0:
+            groups.append(
+                {
+                    "center": centers[i].astype(np.float64).copy(),
+                    "count": float(counts[i]),
+                    "members": [i],
+                }
+            )
+
+    while len(groups) > 1:
+        current = np.array([g["center"] for g in groups])
+        dist = palette_distances(current)
+        np.fill_diagonal(dist, np.inf)
+        i, j = np.unravel_index(int(np.argmin(dist)), dist.shape)
+        if dist[i, j] >= MIN_COLOR_DELTA:
+            break
+        a, b = groups[int(i)], groups[int(j)]
+        total = a["count"] + b["count"]
+        a["center"] = (a["center"] * a["count"] + b["center"] * b["count"]) / total
+        a["count"] = total
+        a["members"].extend(b["members"])
+        groups.pop(int(j))
+
+    mapping = np.zeros(len(centers), dtype=np.int32)
+    for idx, group in enumerate(groups):
+        mapping[group["members"]] = idx
+    merged = np.array([g["center"] for g in groups], dtype=np.float32)
+    return merged, mapping
+
+
+def _split_cluster(points: np.ndarray) -> np.ndarray | None:
+    if len(points) < 20:
+        return None
+    mean = points.mean(axis=0)
+    centered = points - mean
+    cov = centered.T @ centered / len(points)
+    values, vectors = np.linalg.eigh(cov)
+    if values[-1] <= 1e-6:
+        return None
+    axis = vectors[:, -1]
+    projection = centered @ axis
+    low_limit, high_limit = np.percentile(projection, [25, 75])
+    low = projection <= low_limit
+    high = projection >= high_limit
+    if not low.any() or not high.any():
+        return None
+    centers = np.stack((points[low].mean(axis=0), points[high].mean(axis=0)))
+    if np.allclose(centers[0], centers[1]):
+        return None
+
+    for _ in range(12):
+        d0 = np.sum((points - centers[0]) ** 2, axis=1)
+        d1 = np.sum((points - centers[1]) ** 2, axis=1)
+        first = d0 <= d1
+        if first.sum() < 5 or (~first).sum() < 5:
+            return None
+        updated = np.stack((points[first].mean(axis=0), points[~first].mean(axis=0)))
+        if np.allclose(updated, centers, atol=1e-3):
+            centers = updated
+            break
+        centers = updated
+    return centers.astype(np.float32)
+
+
+def refine_palette(
+    bgr: np.ndarray,
+    label_map: np.ndarray,
+    centers: np.ndarray,
+    target_colors: int,
+    seed: int = 42,
+    weights: np.ndarray | None = None,
+) -> tuple[np.ndarray, np.ndarray]:
+    """Fusiona colores similares y reutiliza los liberados donde hay más variación."""
+    flat = cv2.cvtColor(bgr, cv2.COLOR_BGR2LAB).astype(np.float32).reshape(-1, 3)
+    counts = np.bincount(label_map.ravel(), minlength=len(centers))
+    merge_counts = counts
+    if weights is not None:
+        merge_counts = np.bincount(
+            label_map.ravel(), weights=weights.ravel(), minlength=len(centers)
+        )
+    merged, mapping = merge_similar_centers(centers, merge_counts)
+    freed = int(np.count_nonzero(counts)) - len(merged)
+    if freed <= 0:
+        return mapping[label_map].reshape(label_map.shape), merged
+
+    rng = np.random.default_rng(seed)
+    sample_size = min(len(flat), 35_000)
+    sample_idx = rng.choice(flat.shape[0], size=sample_size, replace=False)
+    if weights is not None:
+        probability = weights.ravel().astype(np.float64)
+        probability /= probability.sum()
+        sample_idx = rng.choice(
+            flat.shape[0], size=sample_size, replace=True, p=probability
+        )
+    sample = flat[sample_idx]
+
+    current = merged.copy()
+    limit = min(target_colors, len(current) + freed)
+
+    while len(current) < limit:
+        sample_labels = assign_labels(sample, current)
+        errors = np.zeros(len(current), dtype=np.float64)
+        residual = np.sum((sample - current[sample_labels]) ** 2, axis=1)
+        np.add.at(errors, sample_labels, residual)
+
+        best_candidate = None
+        best_gain = 0.0
+        min_support = max(10, int(len(sample) * 0.008))
+
+        for idx in np.argsort(errors)[::-1]:
+            if errors[idx] <= best_gain:
+                break
+            points = sample[sample_labels == idx]
+            split = _split_cluster(points)
+            if split is None:
+                continue
+
+            candidate = np.concatenate(
+                (np.delete(current, int(idx), axis=0), split), axis=0
+            )
+            real = to_real_lab(candidate)
+            valid = True
+            for n in (len(candidate) - 2, len(candidate) - 1):
+                d = ciede2000(real[n][None, :], real)
+                d[n] = np.inf
+                if float(d.min()) < MIN_COLOR_DELTA:
+                    valid = False
+                    break
+            if not valid:
+                continue
+
+            split_labels = assign_labels(points, split)
+            support = np.bincount(split_labels, minlength=2)
+            if int(support.min()) < min_support:
+                continue
+            new_error = float(np.sum((points - split[split_labels]) ** 2))
+            gain = float(errors[idx]) - new_error
+            if gain > best_gain:
+                best_gain = gain
+                best_candidate = candidate.astype(np.float32)
+
+        if best_candidate is None:
+            break
+        current = best_candidate
+
+    labels = assign_labels(flat, current).reshape(label_map.shape)
+    return labels, current
+
+
+def centers_to_bgr(centers: np.ndarray) -> np.ndarray:
+    u8 = np.clip(np.round(centers), 0, 255).astype(np.uint8).reshape(1, -1, 3)
+    return cv2.cvtColor(u8, cv2.COLOR_LAB2BGR).reshape(-1, 3)
