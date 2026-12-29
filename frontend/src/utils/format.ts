@@ -1,21 +1,46 @@
-import type { KitFinish, PaperFormat } from '../types/api'
+import type { DetailLevel, KitFinish, PaperFormat } from '../types/api'
+
+export const LOCALE = 'es-CO'
+
+export function formatNumber(value: number, maximumFractionDigits = 0): string {
+  return value.toLocaleString(LOCALE, { maximumFractionDigits })
+}
+
+export function formatCm(mm: number): string {
+  return formatNumber(mm / 10, 1)
+}
+
+export function formatDetailLabel(level: DetailLevel): string {
+  switch (level) {
+    case 'amplio':
+      return 'Fácil'
+    case 'medio':
+      return 'Detallado'
+    case 'fino':
+      return 'Muy detallado'
+    default: {
+      const exhaustive: never = level
+      return exhaustive
+    }
+  }
+}
 
 export function formatPct(value: number): string {
-  return `${value.toLocaleString('es-ES', { maximumFractionDigits: 1 })}%`
+  return `${value.toLocaleString(LOCALE, { maximumFractionDigits: 1 })}%`
 }
 
 export function formatMm(value: number): string {
-  return value.toLocaleString('es-ES', { maximumFractionDigits: 1 })
+  return value.toLocaleString(LOCALE, { maximumFractionDigits: 1 })
 }
 
 export function formatMs(value: number): string {
   if (value >= 1000) {
-    return `${(value / 1000).toLocaleString('es-ES', {
+    return `${(value / 1000).toLocaleString(LOCALE, {
       maximumFractionDigits: 1,
       minimumFractionDigits: 1,
     })} s`
   }
-  return `${Math.round(value).toLocaleString('es-ES')} ms`
+  return `${Math.round(value).toLocaleString(LOCALE)} ms`
 }
 
 export function formatPaperLabel(format: PaperFormat): string {

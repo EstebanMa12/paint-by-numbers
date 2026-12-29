@@ -17,13 +17,13 @@ function formatProgressPercent(paintedCount: number, totalCount: number): string
     if (oneDecimal <= 0) {
       return '<1 %'
     }
-    return `${oneDecimal.toLocaleString('es-ES', {
+    return `${oneDecimal.toLocaleString('es-CO', {
       minimumFractionDigits: 1,
       maximumFractionDigits: 1,
     })} %`
   }
 
-  return `${Math.min(99, Math.round(pct)).toLocaleString('es-ES')} %`
+  return `${Math.min(99, Math.round(pct)).toLocaleString('es-CO')} %`
 }
 
 function progressBarWidth(paintedCount: number, totalCount: number): string {

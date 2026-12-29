@@ -141,7 +141,7 @@ export function CropEditor({
           <div>
             <h2 id="crop-title">Ajustar encuadre</h2>
             <p className="muted export-subtitle">
-              Arrastra la foto y usa el zoom. La proporción queda fija según el formato.
+              Arrastra la foto y acércala para dejar lo más importante dentro.
             </p>
           </div>
           <button
@@ -193,7 +193,7 @@ export function CropEditor({
 
           <div className="crop-controls">
             <label className="crop-zoom" htmlFor="crop-zoom">
-              <span>Zoom</span>
+              <span>Acercar</span>
               <input
                 id="crop-zoom"
                 type="range"
@@ -203,11 +203,11 @@ export function CropEditor({
                 value={zoom}
                 onChange={(event) => applyZoom(Number(event.target.value))}
               />
-              <span className="tabular">{Math.round(zoom * 100)}%</span>
+              <span className="tabular">{Math.round(zoom * 100)} %</span>
             </label>
             {canvas ? (
               <p className="muted studio-small">
-                La guía interior marca el borde seguro de 20 mm del lienzo.
+                Deja lo más importante dentro de la línea punteada para que no quede en el borde del lienzo.
               </p>
             ) : null}
             <div className="crop-actions">

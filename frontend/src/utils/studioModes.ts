@@ -12,11 +12,30 @@ import type {
 export type StudioOutput = 'digital' | 'kit'
 export type DigitalSupport = 'paper' | 'canvas'
 export type StudioModeId = 'digital-paper' | 'digital-canvas' | 'kit'
+export type StudioIntention = 'self' | 'gift'
+
+export type DetailPreset = {
+  detail_level: DetailLevel
+  num_colors: number
+}
+
+export const PAPER_DETAIL_PRESETS: DetailPreset[] = [
+  { detail_level: 'amplio', num_colors: 12 },
+  { detail_level: 'medio', num_colors: 18 },
+  { detail_level: 'fino', num_colors: 24 },
+]
+
+export const CANVAS_DETAIL_PRESETS: DetailPreset[] = [
+  { detail_level: 'amplio', num_colors: 24 },
+  { detail_level: 'medio', num_colors: 36 },
+  { detail_level: 'fino', num_colors: 48 },
+]
 
 export type ModeMemory = {
   paper_format: PaperFormat
   orientation: Orientation
   num_colors: number
+  detail_level: DetailLevel
   crop: CropBox | null
 }
 
@@ -24,10 +43,10 @@ export type StudioSession = {
   output: StudioOutput
   digitalSupport: DigitalSupport
   kitFinish: KitFinish
+  intention: StudioIntention
   digitalPaper: ModeMemory
   digitalCanvas: ModeMemory
   kit: ModeMemory
-  detail_level: DetailLevel
   palette_style: PaletteStyle
   enhance_faces: boolean
 }
@@ -36,6 +55,7 @@ export const DEFAULT_PAPER_MEMORY: ModeMemory = {
   paper_format: 'A4',
   orientation: 'auto',
   num_colors: 18,
+  detail_level: 'medio',
   crop: null,
 }
 
@@ -43,6 +63,7 @@ export const DEFAULT_CANVAS_MEMORY: ModeMemory = {
   paper_format: '40x50',
   orientation: 'auto',
   num_colors: 24,
+  detail_level: 'amplio',
   crop: null,
 }
 
@@ -50,12 +71,16 @@ export const DEFAULT_STUDIO_SESSION: StudioSession = {
   output: 'digital',
   digitalSupport: 'paper',
   kitFinish: 'enrollado',
+  intention: 'self',
   digitalPaper: { ...DEFAULT_PAPER_MEMORY },
   digitalCanvas: { ...DEFAULT_CANVAS_MEMORY },
   kit: { ...DEFAULT_CANVAS_MEMORY },
-  detail_level: DEFAULT_STUDIO_PARAMS.detail_level,
   palette_style: DEFAULT_STUDIO_PARAMS.palette_style,
   enhance_faces: DEFAULT_STUDIO_PARAMS.enhance_faces,
+}
+
+export function detailPresets(format: PaperFormat): DetailPreset[] {
+  return isCanvasFormat(format) ? CANVAS_DETAIL_PRESETS : PAPER_DETAIL_PRESETS
 }
 
 export function isCanvasFormat(format: PaperFormat): format is '40x50' | '60x75' {
@@ -122,9 +147,9 @@ export function deriveStudioParams(session: StudioSession): StudioParams {
     paper_format: memory.paper_format,
     orientation: memory.orientation,
     num_colors: memory.num_colors,
-    detail_level: kit ? DEFAULT_STUDIO_PARAMS.detail_level : session.detail_level,
+    detail_level: memory.detail_level,
     palette_style: kit ? DEFAULT_STUDIO_PARAMS.palette_style : session.palette_style,
-    enhance_faces: kit ? DEFAULT_STUDIO_PARAMS.enhance_faces : session.enhance_faces,
+    enhance_faces: session.enhance_faces,
     crop: memory.crop,
   }
 }

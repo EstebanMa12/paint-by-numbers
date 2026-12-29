@@ -4,6 +4,8 @@ import type { CropBox, ImageDimensions } from '../types/api'
 const ACCEPTED_TYPES = new Set(['image/jpeg', 'image/png'])
 const PREVIEW_MAX_SIDE = 1000
 const PREVIEW_JPEG_QUALITY = 0.72
+const MAX_FILE_MB = 25
+const MAX_MEGAPIXELS = 100
 
 export function pngDataUrl(b64: string): string {
   return `data:image/png;base64,${b64}`
@@ -12,6 +14,9 @@ export function pngDataUrl(b64: string): string {
 export function isAcceptedImage(file: File): boolean {
   if (ACCEPTED_TYPES.has(file.type)) {
     return true
+  }
+  if (file.type) {
+    return false
   }
   const name = file.name.toLowerCase()
   return name.endsWith('.jpg') || name.endsWith('.jpeg') || name.endsWith('.png')
@@ -60,6 +65,35 @@ export async function readImageDimensions(file: File): Promise<ImageDimensions |
   } catch {
     return null
   }
+}
+
+export type ImageValidation =
+  | { ok: true; dimensions: ImageDimensions }
+  | { ok: false; message: string }
+
+const TOO_LARGE_MESSAGE = `Esta foto es demasiado pesada. Elige una imagen de hasta ${MAX_FILE_MB} MB.`
+
+export async function validateImage(file: File): Promise<ImageValidation> {
+  if (!isAcceptedImage(file)) {
+    return { ok: false, message: 'Este formato no es compatible. Elige una foto JPG o PNG.' }
+  }
+  if (file.size > MAX_FILE_MB * 1024 * 1024) {
+    return { ok: false, message: TOO_LARGE_MESSAGE }
+  }
+  const dimensions = file.size > 0 ? await readImageDimensions(file) : null
+  if (!dimensions || dimensions.width === 0 || dimensions.height === 0) {
+    return {
+      ok: false,
+      message: 'No pudimos abrir esta foto. Puede que el archivo esté dañado; prueba con otra.',
+    }
+  }
+  if (dimensions.width * dimensions.height > MAX_MEGAPIXELS * 1_000_000) {
+    return {
+      ok: false,
+      message: 'Esta foto es demasiado grande para procesarla. Elige una versión más liviana.',
+    }
+  }
+  return { ok: true, dimensions }
 }
 
 export type PreparedPreview = {

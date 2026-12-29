@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { pdfHref } from '../../api/client'
 import type { GenerateResponse, PaperFormat } from '../../types/api'
-import { formatMm, formatPaperLabel } from '../../utils/format'
+import { formatMm, formatNumber, formatPaperLabel } from '../../utils/format'
 import { pngDataUrl } from '../../utils/image'
 import { visibleAssistantUrl } from '../../utils/publicAppUrl'
 import { Icon } from '../Icon'
@@ -44,6 +44,7 @@ export function GenerateResult({
   onClose,
 }: GenerateResultProps) {
   const dialogRef = useRef<HTMLDialogElement>(null)
+  const downloadRef = useRef<HTMLAnchorElement>(null)
   const [copyState, setCopyState] = useState<'idle' | 'copied' | 'error'>('idle')
   const copyTimer = useRef<number | null>(null)
   const assistantUrl = visibleAssistantUrl(result.assistant_path, result.assistant_url)
@@ -58,6 +59,7 @@ export function GenerateResult({
     if (!dialog.open) {
       dialog.showModal()
     }
+    downloadRef.current?.focus({ preventScroll: true })
     document.body.style.overflow = 'hidden'
     return () => {
       if (dialog.open) {
@@ -111,17 +113,19 @@ export function GenerateResult({
             <h2 id="export-title">Plantilla lista para imprimir</h2>
             <p className="muted export-subtitle">
               {formatPaperLabel(paperFormat)} {landscape ? 'horizontal' : 'vertical'} ·{' '}
-              <span className="tabular">
-                {formatMm(width)} × {formatMm(height)} mm
-              </span>{' '}
-              · {result.palette.length} colores ·{' '}
-              {result.stats.region_count.toLocaleString('es-ES')} regiones
+              {result.palette.length} colores
+              {debug ? (
+                <span className="tabular">
+                  {' '}· {formatMm(width)} × {formatMm(height)} mm ·{' '}
+                  {formatNumber(result.stats.region_count)} zonas
+                </span>
+              ) : null}
             </p>
           </div>
           <button
             type="button"
             className="icon-btn"
-            aria-label="Cerrar modal"
+            aria-label="Cerrar"
             onClick={onClose}
           >
             <Icon name="close" size={18} />
@@ -145,8 +149,7 @@ export function GenerateResult({
                 </div>
                 <div className="export-sheet-foot">
                   <span className="tabular">
-                    {result.stats.region_count.toLocaleString('es-ES')} reg ·{' '}
-                    {result.palette.length} col
+                    {result.palette.length} colores
                   </span>
                   <img src={pngDataUrl(result.qr_png_b64)} alt="" />
                 </div>
@@ -182,12 +185,13 @@ export function GenerateResult({
             </div>
 
             <a
+              ref={downloadRef}
               className="btn btn-primary export-action"
               href={pdfHref(result.pdf_url)}
               download
             >
               <Icon name="download" />
-              Descargar PDF + QR
+              Descargar PDF
             </a>
           </section>
 
@@ -240,7 +244,7 @@ export function GenerateResult({
             </div>
 
             <Link className="btn export-action" to={result.assistant_path}>
-              Abrir asistente aquí →
+              Abrir asistente
             </Link>
           </section>
         </div>

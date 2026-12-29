@@ -77,7 +77,7 @@ export function FinishedPainting({ project, debug, onEdit }: FinishedPaintingPro
         <span className="finished-kicker">Terminada</span>
         <h3>¡Terminaste tu pintura!</h3>
         <p>
-          Completaste las {project.regions.length.toLocaleString('es-ES')} regiones con{' '}
+          Completaste las {project.regions.length.toLocaleString('es-CO')} regiones con{' '}
           {project.palette.length} colores.
         </p>
       </div>

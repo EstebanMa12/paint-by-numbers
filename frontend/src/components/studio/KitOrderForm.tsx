@@ -149,7 +149,7 @@ export function KitOrderForm({
             </p>
             <p className="muted studio-small">
               Fecha de registro:{' '}
-              <span className="tabular">{new Date(order.created_at).toLocaleString('es-ES')}</span>
+              <span className="tabular">{new Date(order.created_at).toLocaleString('es-CO')}</span>
             </p>
             <button type="button" className="btn btn-primary" onClick={onClose}>
               Cerrar

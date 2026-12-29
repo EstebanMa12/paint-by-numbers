@@ -1,6 +1,6 @@
 import { useState } from 'react'
-import type { PaletteColor, PipelineStats } from '../../types/api'
-import { formatPct } from '../../utils/format'
+import type { DetailLevel, PaletteColor, PipelineStats } from '../../types/api'
+import { formatDetailLabel, formatNumber, formatPct } from '../../utils/format'
 
 type PalettePanelProps = {
   palette: PaletteColor[] | null
@@ -10,6 +10,7 @@ type PalettePanelProps = {
   loading: boolean
   error: string | null
   debug: boolean
+  detailLevel: DetailLevel
 }
 
 function emptyMessage(
@@ -37,6 +38,7 @@ export function PalettePanel({
   loading,
   error,
   debug,
+  detailLevel,
 }: PalettePanelProps) {
   const [selected, setSelected] = useState<number | null>(null)
   const maxArea = palette ? Math.max(1, ...palette.map((color) => color.area_pct)) : 1
@@ -47,10 +49,10 @@ export function PalettePanel({
   }
 
   return (
-    <section className="studio-palette" aria-label="Paleta y calidad">
+    <section className="studio-palette" aria-label="Tu paleta">
       <div className="studio-palette-header">
         <div className="studio-palette-title">
-          <h2>Paleta</h2>
+          <h2>Tu paleta</h2>
           {showPalette ? (
             <span className="muted">
               {palette.length} {palette.length === 1 ? 'color' : 'colores'}
@@ -59,25 +61,28 @@ export function PalettePanel({
         </div>
         {showPalette && stats ? (
           <div className="studio-stats">
-            <span>
-              <span className="tabular">{stats.region_count.toLocaleString('es-ES')}</span>{' '}
-              regiones ·{' '}
-              <span className="tabular">{formatPct(stats.readable_labels_pct)}</span> legibles
-            </span>
+            {debug ? (
+              <span>
+                <span className="tabular">{formatNumber(stats.region_count)}</span> zonas ·{' '}
+                <span className="tabular">{formatPct(stats.readable_labels_pct)}</span> legibles
+              </span>
+            ) : (
+              <span>Nivel: {formatDetailLabel(detailLevel).toLowerCase()}</span>
+            )}
             <span className="studio-stats-dot" aria-hidden="true" />
           </div>
         ) : (
           <p className="muted studio-small">
             {error
-              ? 'No se pudieron calcular las estadísticas.'
+              ? 'No pudimos preparar los colores.'
               : loading
-                ? 'Las estadísticas aparecen cuando termine la vista previa.'
-                : 'Las estadísticas aparecen con la vista previa.'}
+                ? 'Estamos eligiendo los colores de tu foto.'
+                : 'Aquí verás los colores de tu obra.'}
           </p>
         )}
         {showPalette && palette.length < requestedColors ? (
           <p className="studio-palette-note">
-            hasta {requestedColors} colores
+            Tu foto necesita {palette.length} de los {requestedColors} colores elegidos.
           </p>
         ) : null}
       </div>
@@ -106,7 +111,7 @@ export function PalettePanel({
               </li>
             ))}
           </ul>
-          <ul className="studio-palette-grid" aria-label="Muestras numeradas">
+          <ul className="studio-palette-grid" aria-label="Colores numerados">
             {palette.map((color) => (
               <li key={color.index}>
                 <button

@@ -12,6 +12,7 @@ type KitSummaryProps = {
   paperFormat: PaperFormat
   finish: KitFinish
   numColors: number
+  onFinishChange: (finish: KitFinish) => void
   onClose: () => void
   onRequest: () => void
 }
@@ -24,6 +25,7 @@ export function KitSummary({
   paperFormat,
   finish,
   numColors,
+  onFinishChange,
   onClose,
   onRequest,
 }: KitSummaryProps) {
@@ -87,20 +89,38 @@ export function KitSummary({
           >
             <img
               src={originalUrl}
-              alt="Foto recortada del kit"
+              alt="Tu foto en el lienzo"
               draggable={false}
               style={cropImageStyle(crop)}
             />
+          </div>
+
+          <div className="field">
+            <span className="field-label" id="kit-finish-label">Acabado</span>
+            <div className="segmented segmented-two" role="group" aria-labelledby="kit-finish-label">
+              {(['enrollado', 'bastidor'] as const).map((value) => (
+                <button
+                  key={value}
+                  type="button"
+                  aria-pressed={finish === value}
+                  disabled={paperFormat === '60x75' && value === 'bastidor'}
+                  onClick={() => onFinishChange(value)}
+                >
+                  {formatFinishLabel(value)}
+                </button>
+              ))}
+            </div>
+            {paperFormat === '60x75' ? (
+              <p className="muted studio-small">
+                En 60 × 75 cm el kit solo se envía enrollado, para que llegue en buen estado.
+              </p>
+            ) : null}
           </div>
 
           <dl className="kit-summary-list">
             <div>
               <dt>Tamaño</dt>
               <dd>{formatPaperLabel(paperFormat)}</dd>
-            </div>
-            <div>
-              <dt>Acabado</dt>
-              <dd>{formatFinishLabel(finish)}</dd>
             </div>
             <div>
               <dt>Colores</dt>
