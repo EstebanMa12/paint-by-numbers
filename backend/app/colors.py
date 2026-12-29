@@ -4,6 +4,8 @@ import cv2
 import numpy as np
 
 MIN_COLOR_DELTA = 8.0
+# Distancia mínima sobre el RGB ya redondeado que verá el usuario.
+MIN_FINAL_COLOR_DELTA = 7.0
 
 
 def to_real_lab(lab: np.ndarray) -> np.ndarray:
@@ -88,6 +90,45 @@ def assign_labels(flat: np.ndarray, centers: np.ndarray) -> np.ndarray:
     return labels
 
 
+def centers_to_bgr(centers: np.ndarray) -> np.ndarray:
+    u8 = np.clip(np.round(centers), 0, 255).astype(np.uint8).reshape(1, -1, 3)
+    return cv2.cvtColor(u8, cv2.COLOR_LAB2BGR).reshape(-1, 3)
+
+
+def rounded_centers_lab(centers: np.ndarray) -> np.ndarray:
+    """Lab de los centros después de convertirlos a BGR de 8 bits."""
+    bgr = centers_to_bgr(centers)
+    lab = cv2.cvtColor(bgr.reshape(1, -1, 3), cv2.COLOR_BGR2LAB).reshape(-1, 3)
+    return lab.astype(np.float32)
+
+
+def _same_rounded_bgr(left: np.ndarray, right: np.ndarray) -> bool:
+    return bool(np.array_equal(left, right))
+
+
+def _merge_closest_groups(
+    groups: list[dict],
+    distances: np.ndarray,
+    threshold: float,
+    rounded_bgr: np.ndarray | None = None,
+) -> bool:
+    np.fill_diagonal(distances, np.inf)
+    i, j = np.unravel_index(int(np.argmin(distances)), distances.shape)
+    close = float(distances[i, j]) < threshold
+    identical = False
+    if rounded_bgr is not None:
+        identical = _same_rounded_bgr(rounded_bgr[int(i)], rounded_bgr[int(j)])
+    if not close and not identical:
+        return False
+    a, b = groups[int(i)], groups[int(j)]
+    total = a["count"] + b["count"]
+    a["center"] = (a["center"] * a["count"] + b["center"] * b["count"]) / total
+    a["count"] = total
+    a["members"].extend(b["members"])
+    groups.pop(int(j))
+    return True
+
+
 def merge_similar_centers(
     centers: np.ndarray, counts: np.ndarray
 ) -> tuple[np.ndarray, np.ndarray]:
@@ -105,17 +146,21 @@ def merge_similar_centers(
 
     while len(groups) > 1:
         current = np.array([g["center"] for g in groups])
-        dist = palette_distances(current)
-        np.fill_diagonal(dist, np.inf)
-        i, j = np.unravel_index(int(np.argmin(dist)), dist.shape)
-        if dist[i, j] >= MIN_COLOR_DELTA:
+        if not _merge_closest_groups(groups, palette_distances(current), MIN_COLOR_DELTA):
             break
-        a, b = groups[int(i)], groups[int(j)]
-        total = a["count"] + b["count"]
-        a["center"] = (a["center"] * a["count"] + b["center"] * b["count"]) / total
-        a["count"] = total
-        a["members"].extend(b["members"])
-        groups.pop(int(j))
+
+    # El redondeo a RGB de 8 bits puede acercar centros que en Lab parecían distintos.
+    while len(groups) > 1:
+        current = np.array([g["center"] for g in groups], dtype=np.float32)
+        rounded_lab = rounded_centers_lab(current)
+        rounded_bgr = centers_to_bgr(current)
+        if not _merge_closest_groups(
+            groups,
+            palette_distances(rounded_lab),
+            MIN_FINAL_COLOR_DELTA,
+            rounded_bgr=rounded_bgr,
+        ):
+            break
 
     mapping = np.zeros(len(centers), dtype=np.int32)
     for idx, group in enumerate(groups):
@@ -215,11 +260,20 @@ def refine_palette(
                 (np.delete(current, int(idx), axis=0), split), axis=0
             )
             real = to_real_lab(candidate)
+            rounded_real = to_real_lab(rounded_centers_lab(candidate))
+            rounded_bgr = centers_to_bgr(candidate)
             valid = True
             for n in (len(candidate) - 2, len(candidate) - 1):
                 d = ciede2000(real[n][None, :], real)
                 d[n] = np.inf
                 if float(d.min()) < MIN_COLOR_DELTA:
+                    valid = False
+                    break
+                final_d = ciede2000(rounded_real[n][None, :], rounded_real)
+                final_d[n] = np.inf
+                same_rgb = np.all(rounded_bgr == rounded_bgr[n], axis=1)
+                same_rgb[n] = False
+                if float(final_d.min()) < MIN_FINAL_COLOR_DELTA or bool(np.any(same_rgb)):
                     valid = False
                     break
             if not valid:
@@ -241,8 +295,3 @@ def refine_palette(
 
     labels = assign_labels(flat, current).reshape(label_map.shape)
     return labels, current
-
-
-def centers_to_bgr(centers: np.ndarray) -> np.ndarray:
-    u8 = np.clip(np.round(centers), 0, 255).astype(np.uint8).reshape(1, -1, 3)
-    return cv2.cvtColor(u8, cv2.COLOR_LAB2BGR).reshape(-1, 3)

@@ -2,38 +2,17 @@ import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { pdfHref } from '../../api/client'
 import type { GenerateResponse, PaperFormat } from '../../types/api'
-import { formatMm } from '../../utils/format'
+import { formatMm, formatPaperLabel } from '../../utils/format'
 import { pngDataUrl } from '../../utils/image'
+import { visibleAssistantUrl } from '../../utils/publicAppUrl'
 import { Icon } from '../Icon'
 
 type GenerateResultProps = {
   result: GenerateResponse
   paperFormat: PaperFormat
-  generating: boolean
   error: string | null
+  debug: boolean
   onClose: () => void
-  onUpdateUrl: (baseUrl: string) => void
-}
-
-function parseBaseUrl(value: string, result: GenerateResponse): string | null {
-  const trimmed = value.trim()
-  try {
-    const url = new URL(trimmed)
-    if (
-      (url.protocol !== 'http:' && url.protocol !== 'https:') ||
-      url.search ||
-      url.hash
-    ) {
-      return null
-    }
-  } catch {
-    return null
-  }
-  let base = trimmed.replace(/\/+$/, '')
-  if (base.endsWith(result.assistant_path)) {
-    base = base.slice(0, -result.assistant_path.length)
-  }
-  return base.replace(/\/+$/, '')
 }
 
 async function copyText(value: string): Promise<void> {
@@ -60,23 +39,14 @@ async function copyText(value: string): Promise<void> {
 export function GenerateResult({
   result,
   paperFormat,
-  generating,
   error,
+  debug,
   onClose,
-  onUpdateUrl,
 }: GenerateResultProps) {
   const dialogRef = useRef<HTMLDialogElement>(null)
-  const [url, setUrl] = useState(result.assistant_url)
-  const [shownResult, setShownResult] = useState(result.project_id)
-  const [validationError, setValidationError] = useState<string | null>(null)
   const [copyState, setCopyState] = useState<'idle' | 'copied' | 'error'>('idle')
   const copyTimer = useRef<number | null>(null)
-
-  if (shownResult !== result.project_id) {
-    setShownResult(result.project_id)
-    setUrl(result.assistant_url)
-    setValidationError(null)
-  }
+  const assistantUrl = visibleAssistantUrl(result.assistant_path, result.assistant_url)
 
   useEffect(() => {
     const dialog = dialogRef.current
@@ -103,29 +73,13 @@ export function GenerateResult({
     }
   }, [])
 
-  const dirty = url.trim() !== result.assistant_url
-  const blocked = dirty || generating
   const { width_mm: width, height_mm: height } = result.stats
   const landscape = width > height
   const sheetStyle = { aspectRatio: `${width} / ${height}` }
-  const base = parseBaseUrl(result.assistant_url, result)
-  const isLocal = base !== null && ['localhost', '127.0.0.1', '[::1]'].includes(
-    new URL(base).hostname,
-  )
-
-  function handleUpdate() {
-    const nextBase = parseBaseUrl(url, result)
-    if (!nextBase) {
-      setValidationError('Escribe una dirección válida, por ejemplo http://192.168.1.15:5173.')
-      return
-    }
-    setValidationError(null)
-    onUpdateUrl(nextBase)
-  }
 
   async function handleCopy() {
     try {
-      await copyText(url)
+      await copyText(assistantUrl)
       setCopyState('copied')
     } catch {
       setCopyState('error')
@@ -156,7 +110,7 @@ export function GenerateResult({
           <div>
             <h2 id="export-title">Plantilla lista para imprimir</h2>
             <p className="muted export-subtitle">
-              {paperFormat} {landscape ? 'horizontal' : 'vertical'} ·{' '}
+              {formatPaperLabel(paperFormat)} {landscape ? 'horizontal' : 'vertical'} ·{' '}
               <span className="mono">
                 {formatMm(width)} × {formatMm(height)} mm
               </span>{' '}
@@ -180,7 +134,7 @@ export function GenerateResult({
               <div className="export-sheet" style={sheetStyle}>
                 <div className="export-sheet-head">
                   <span>Pág. 1 · Plantilla</span>
-                  <span className="mono">{paperFormat}</span>
+                  <span className="mono">{formatPaperLabel(paperFormat)}</span>
                 </div>
                 <div className="export-sheet-template">
                   <img
@@ -211,7 +165,14 @@ export function GenerateResult({
                 </div>
                 <ul className="export-sheet-palette">
                   {result.palette.map((color) => (
-                    <li key={color.index} title={`#${color.index} ${color.hex}`}>
+                    <li
+                      key={color.index}
+                      title={
+                        debug
+                          ? `#${color.index} ${color.hex.toUpperCase()}`
+                          : `Color ${color.index}`
+                      }
+                    >
                       <span style={{ background: color.hex }} />
                       <span className="mono">{color.index}</span>
                     </li>
@@ -220,26 +181,19 @@ export function GenerateResult({
               </div>
             </div>
 
-            {blocked ? (
-              <button type="button" className="btn btn-primary export-action" disabled>
-                <Icon name="download" />
-                Descargar PDF imprimible
-              </button>
-            ) : (
-              <a
-                className="btn btn-primary export-action"
-                href={pdfHref(result.pdf_url)}
-                download
-              >
-                <Icon name="download" />
-                Descargar PDF imprimible
-              </a>
-            )}
+            <a
+              className="btn btn-primary export-action"
+              href={pdfHref(result.pdf_url)}
+              download
+            >
+              <Icon name="download" />
+              Descargar PDF + QR
+            </a>
           </section>
 
           <section className="export-card export-qr-card" aria-label="Asistente móvil">
             <div className="export-qr-block">
-              <div className={`export-qr-frame${blocked ? ' is-stale' : ''}`}>
+              <div className="export-qr-frame">
                 <img
                   className="studio-qr"
                   src={pngDataUrl(result.qr_png_b64)}
@@ -251,71 +205,39 @@ export function GenerateResult({
               </p>
             </div>
 
-            <form
-              className="export-url"
-              onSubmit={(event) => {
-                event.preventDefault()
-                if (dirty && !generating) {
-                  handleUpdate()
-                }
-              }}
-            >
-              <label htmlFor="export-local-url">URL para el celular (red local)</label>
+            <div className="export-url">
+              <label htmlFor="export-assistant-url">Enlace del asistente</label>
               <div className="export-url-input">
                 <input
-                  id="export-local-url"
+                  id="export-assistant-url"
                   className="text-input"
                   type="text"
-                  inputMode="url"
-                  value={url}
-                  disabled={generating}
+                  value={assistantUrl}
+                  readOnly
                   spellCheck={false}
-                  onChange={(event) => {
-                    setUrl(event.target.value)
-                    setValidationError(null)
-                  }}
                 />
                 <button
                   type="button"
                   className="icon-btn"
-                  title={copyState === 'copied' ? 'URL copiada' : 'Copiar URL'}
-                  aria-label="Copiar URL"
+                  title={copyState === 'copied' ? 'Enlace copiado' : 'Copiar enlace'}
+                  aria-label="Copiar enlace del asistente"
                   onClick={() => void handleCopy()}
                 >
                   <Icon name={copyState === 'copied' ? 'check' : 'copy'} size={15} />
                 </button>
               </div>
               <span className="sr-only" aria-live="polite">
-                {copyState === 'copied' ? 'URL copiada' : ''}
+                {copyState === 'copied' ? 'Enlace copiado' : ''}
               </span>
               {copyState === 'error' ? (
-                <p className="export-hint">No se pudo copiar. Selecciona la URL y cópiala.</p>
+                <p className="export-hint">No se pudo copiar. Selecciona el enlace y cópialo.</p>
               ) : null}
-              {dirty ? (
-                <div className="export-update">
-                  <p className="export-hint">
-                    Actualiza el QR y el PDF para usar la nueva dirección.
-                  </p>
-                  <button
-                    type="submit"
-                    className="btn btn-primary export-action"
-                    disabled={generating}
-                  >
-                    {generating ? 'Actualizando…' : 'Actualizar QR y PDF'}
-                  </button>
-                </div>
-              ) : isLocal ? (
-                <p className="export-hint">
-                  Para abrirlo desde el celular, cambia esta dirección por la IP de tu
-                  computadora en la red local.
-                </p>
-              ) : null}
-              {validationError || error ? (
+              {error ? (
                 <p className="error-banner" role="alert">
-                  {validationError ?? error}
+                  {error}
                 </p>
               ) : null}
-            </form>
+            </div>
 
             <Link className="btn export-action" to={result.assistant_path}>
               Abrir asistente aquí →

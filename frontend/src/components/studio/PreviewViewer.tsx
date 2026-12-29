@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { DragEvent, PointerEvent } from 'react'
 import { pngDataUrl } from '../../utils/image'
-import { formatMm } from '../../utils/format'
+import { formatMm, formatPaperLabel } from '../../utils/format'
 import type { PaperFormat, PreviewResponse } from '../../types/api'
 import { Icon } from '../Icon'
 import { CompareSlider } from './CompareSlider'
@@ -19,6 +19,8 @@ type PreviewViewerProps = {
   loading: boolean
   preparing: boolean
   previewError: string | null
+  previewCanRetry?: boolean
+  onRetryPreview?: () => void
   onDropFile: (file: File) => void
   showFaces?: boolean
   cropped?: boolean
@@ -80,6 +82,8 @@ export function PreviewViewer({
   loading,
   preparing,
   previewError,
+  previewCanRetry = false,
+  onRetryPreview,
   onDropFile,
   showFaces = false,
   cropped = false,
@@ -258,9 +262,16 @@ export function PreviewViewer({
       ) : null}
 
       {previewError ? (
-        <p className="error-banner studio-viewer-error" role="alert">
-          No se pudo actualizar la vista previa. {previewError}
-        </p>
+        <div className="studio-viewer-error" role="alert">
+          <p className="error-banner">
+            No se pudo actualizar la vista previa. {previewError}
+          </p>
+          {previewCanRetry && onRetryPreview ? (
+            <button type="button" className="btn" onClick={onRetryPreview}>
+              Reintentar
+            </button>
+          ) : null}
+        </div>
       ) : null}
 
       <div
@@ -340,14 +351,14 @@ export function PreviewViewer({
               <Icon name="image" size={28} />
             </span>
             <h2>Convierte tu foto en una plantilla</h2>
-            <p>Arrastra una imagen aquí o elígela en el panel de ajustes.</p>
+            <p>Elegir foto en el panel o arrástrala aquí.</p>
           </div>
         )}
       </div>
 
       {stats ? (
         <div className="studio-dimensions mono">
-          {formatMm(stats.width_mm)} × {formatMm(stats.height_mm)} mm · {paperFormat}
+          {formatMm(stats.width_mm)} × {formatMm(stats.height_mm)} mm · {formatPaperLabel(paperFormat)}
         </div>
       ) : null}
 

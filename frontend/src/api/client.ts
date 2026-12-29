@@ -1,11 +1,15 @@
 import type {
   ApiError,
   GenerateResponse,
+  KitOrderInput,
+  OrderResponse,
   PreviewResponse,
   ProjectPayload,
   StudioParams,
 } from '../types/api'
 import { clampNumColors } from '../types/api'
+
+const CONNECTION_DETAIL = 'No hay conexión con el servidor.'
 
 export class ApiRequestError extends Error {
   readonly status: number
@@ -17,6 +21,17 @@ export class ApiRequestError extends Error {
     this.status = error.status
     this.detail = error.detail
   }
+}
+
+export function isGatewayStatus(status: number): boolean {
+  return status === 502 || status === 503 || status === 504
+}
+
+export function isConnectionError(error: unknown): boolean {
+  if (error instanceof ApiRequestError) {
+    return error.status === 0 || isGatewayStatus(error.status)
+  }
+  return false
 }
 
 function isAbortError(error: unknown): boolean {
@@ -53,11 +68,17 @@ async function requestJson<T>(
     }
     throw new ApiRequestError({
       status: 0,
-      detail: 'No hay conexión con el servidor.',
+      detail: CONNECTION_DETAIL,
     })
   }
 
   if (!response.ok) {
+    if (isGatewayStatus(response.status)) {
+      throw new ApiRequestError({
+        status: response.status,
+        detail: CONNECTION_DETAIL,
+      })
+    }
     const detail = await parseErrorDetail(response)
     throw new ApiRequestError({ status: response.status, detail })
   }
@@ -100,12 +121,36 @@ export async function previewImage(
 export async function generateProject(
   originalFile: File,
   params: StudioParams,
-  assistantBaseUrl: string,
   signal?: AbortSignal,
 ): Promise<GenerateResponse> {
   const form = buildStudioForm(originalFile, params)
-  form.append('assistant_base_url', assistantBaseUrl)
   return requestJson<GenerateResponse>('/api/generate', {
+    method: 'POST',
+    body: form,
+    signal,
+  })
+}
+
+export async function createOrder(
+  originalFile: File,
+  order: KitOrderInput,
+  signal?: AbortSignal,
+): Promise<OrderResponse> {
+  const form = new FormData()
+  form.append('file', originalFile)
+  form.append('name', order.name.trim())
+  form.append('email', order.email.trim())
+  form.append('whatsapp', order.whatsapp.trim())
+  form.append('city', order.city.trim())
+  form.append('address', order.address.trim())
+  form.append('paper_format', order.paper_format)
+  form.append('finish', order.finish)
+  form.append('orientation', order.orientation)
+  form.append('num_colors', String(clampNumColors(order.num_colors)))
+  if (order.crop) {
+    form.append('crop', JSON.stringify(order.crop))
+  }
+  return requestJson<OrderResponse>('/api/orders', {
     method: 'POST',
     body: form,
     signal,

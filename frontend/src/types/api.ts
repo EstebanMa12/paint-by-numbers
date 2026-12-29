@@ -1,4 +1,6 @@
-export type PaperFormat = 'A4' | 'Carta' | 'A3'
+export type PaperFormat = 'A4' | 'Carta' | 'A3' | '40x50' | '60x75'
+export type CanvasFormat = '40x50' | '60x75'
+export type KitFinish = 'enrollado' | 'bastidor'
 export type Orientation = 'auto' | 'portrait' | 'landscape'
 export type DetailLevel = 'amplio' | 'medio' | 'fino'
 export type PaletteStyle = 'fiel' | 'vibrante'
@@ -93,6 +95,7 @@ export type ProjectPayload = {
   regions: RegionVector[]
   stats: PipelineStats
   created_at: string
+  boundary_paths?: string[] | null
 }
 
 export type StudioParams = {
@@ -102,6 +105,24 @@ export type StudioParams = {
   detail_level: DetailLevel
   palette_style: PaletteStyle
   enhance_faces: boolean
+  crop: CropBox | null
+}
+
+export type OrderResponse = {
+  order_id: string
+  created_at: string
+}
+
+export type KitOrderInput = {
+  name: string
+  email: string
+  whatsapp: string
+  city: string
+  address: string
+  paper_format: CanvasFormat
+  finish: KitFinish
+  orientation: Orientation
+  num_colors: number
   crop: CropBox | null
 }
 
@@ -121,7 +142,7 @@ export const DEFAULT_STUDIO_PARAMS: StudioParams = {
 }
 
 export const NUM_COLORS_MIN = 6
-export const NUM_COLORS_MAX = 36
+export const NUM_COLORS_MAX = 48
 
 export function clampNumColors(value: number): number {
   return Math.min(NUM_COLORS_MAX, Math.max(NUM_COLORS_MIN, Math.round(value)))

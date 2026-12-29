@@ -1,39 +1,82 @@
 from datetime import datetime, timezone
 import base64
+from pathlib import Path
 
-from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+import cv2
+import numpy as np
+from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 
+from app.config import cors_allow_origins, require_public_app_url
+from app.faces import crop_pixels
+from app.formats import MAX_COLORS, MIN_COLORS, CanvasFormat, KitFinish
 from app.pdf_export import build_printable_pdf, make_qr_png
-from app.pipeline import encode_png_b64, run_pipeline
+from app.pipeline import encode_png_b64, resolve_effective_crop, run_pipeline
 from app.schemas import (
     CropBox,
     DetailLevel,
     GenerateResponse,
+    OrderRecord,
+    OrderResponse,
     Orientation,
     PaletteStyle,
     PaperFormat,
     PreviewResponse,
     ProjectPayload,
 )
-from app.storage import get_pdf_path, load_project, new_project_id, save_project
+from app.storage import (
+    get_pdf_path,
+    load_project,
+    new_order_id,
+    new_project_id,
+    save_order,
+    save_project,
+)
 
 app = FastAPI(title="Paint by Numbers API", version="0.1.0")
 
 app.add_middleware(GZipMiddleware, minimum_size=1000)
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[
-        "http://localhost:5173",
-        "http://127.0.0.1:5173",
-    ],
+    allow_origins=cors_allow_origins(),
     allow_origin_regex=r"^http://192\.168\.\d+\.\d+:5173$",
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_exception_handler(_request: Request, exc: RequestValidationError):
+    messages: list[str] = []
+    for err in exc.errors():
+        loc = err.get("loc", ())
+        field = str(loc[-1]) if loc else ""
+        err_type = err.get("type", "")
+        if field == "num_colors" or err_type in {"greater_than_equal", "less_than_equal"}:
+            if field == "num_colors":
+                messages.append(
+                    f"El número de colores debe estar entre {MIN_COLORS} y {MAX_COLORS}."
+                )
+                continue
+        if err_type == "missing":
+            messages.append(f"Falta el campo obligatorio «{field}».")
+            continue
+        if field == "paper_format":
+            messages.append("El formato indicado no es válido.")
+            continue
+        if field == "finish":
+            messages.append("El acabado debe ser enrollado o bastidor.")
+            continue
+        if field == "orientation":
+            messages.append("La orientación debe ser auto, portrait o landscape.")
+            continue
+        messages.append("Los datos enviados no son válidos.")
+    detail = messages[0] if messages else "Los datos enviados no son válidos."
+    return JSONResponse(status_code=422, content={"detail": detail})
 
 
 @app.get("/api/health")
@@ -48,6 +91,49 @@ def _parse_crop(crop: str | None) -> CropBox | None:
         return CropBox.model_validate_json(crop)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail="El recorte de la imagen no es válido.") from exc
+
+
+def _validate_num_colors(num_colors: int) -> None:
+    if num_colors < MIN_COLORS or num_colors > MAX_COLORS:
+        raise HTTPException(
+            status_code=422,
+            detail=f"El número de colores debe estar entre {MIN_COLORS} y {MAX_COLORS}.",
+        )
+
+
+def _require_text(value: str, label: str) -> str:
+    cleaned = value.strip()
+    if not cleaned:
+        raise HTTPException(status_code=400, detail=f"{label} es obligatorio.")
+    return cleaned
+
+
+def _original_suffix(filename: str | None, image_bytes: bytes) -> str:
+    suffix = Path(filename or "").suffix.lower()
+    if suffix in {".jpg", ".jpeg", ".png", ".webp", ".bmp", ".gif"}:
+        return suffix
+    if image_bytes.startswith(b"\x89PNG"):
+        return ".png"
+    if image_bytes.startswith(b"\xff\xd8"):
+        return ".jpg"
+    if image_bytes.startswith(b"RIFF") and image_bytes[8:12] == b"WEBP":
+        return ".webp"
+    return ".bin"
+
+
+def _cropped_jpeg(image_bytes: bytes, crop: CropBox | None) -> bytes | None:
+    arr = np.frombuffer(image_bytes, dtype=np.uint8)
+    bgr = cv2.imdecode(arr, cv2.IMREAD_COLOR)
+    if bgr is None:
+        return None
+    if crop is not None:
+        h, w = bgr.shape[:2]
+        x0, y0, x1, y1 = crop_pixels(crop, w, h)
+        bgr = bgr[y0:y1, x0:x1]
+    ok, buf = cv2.imencode(".jpg", bgr, [int(cv2.IMWRITE_JPEG_QUALITY), 90])
+    if not ok:
+        return None
+    return buf.tobytes()
 
 
 @app.post("/api/preview", response_model=PreviewResponse)
@@ -65,6 +151,7 @@ async def preview_image(
     image_bytes = await file.read()
     if not image_bytes:
         raise HTTPException(status_code=400, detail="La imagen está vacía.")
+    _validate_num_colors(num_colors)
     parsed_crop = _parse_crop(crop)
     try:
         result = run_pipeline(
@@ -99,13 +186,14 @@ async def generate_project(
     num_colors: int = Form(18),
     detail_level: DetailLevel = Form("medio"),
     palette_style: PaletteStyle = Form("fiel"),
-    assistant_base_url: str = Form("http://localhost:5173"),
     enhance_faces: bool = Form(True),
     crop: str | None = Form(None),
 ):
+    public_url = require_public_app_url()
     image_bytes = await file.read()
     if not image_bytes:
         raise HTTPException(status_code=400, detail="La imagen está vacía.")
+    _validate_num_colors(num_colors)
     parsed_crop = _parse_crop(crop)
     try:
         result = run_pipeline(
@@ -124,7 +212,7 @@ async def generate_project(
 
     project_id = new_project_id()
     assistant_path = f"/p/{project_id}"
-    assistant_url = f"{assistant_base_url.rstrip('/')}{assistant_path}"
+    assistant_url = f"{public_url}{assistant_path}"
 
     qr_png_bytes = make_qr_png(assistant_url)
     pdf_bytes = build_printable_pdf(result, paper_format, assistant_url, qr_png_bytes)
@@ -138,6 +226,7 @@ async def generate_project(
         regions=result.regions,
         stats=result.stats,
         created_at=datetime.now(timezone.utc).isoformat(),
+        boundary_paths=result.boundary_paths,
     )
     save_project(payload, pdf_bytes)
 
@@ -153,6 +242,72 @@ async def generate_project(
         template_png_b64=encode_png_b64(result.template_bgr),
         analysis=result.analysis,
     )
+
+
+@app.post("/api/orders", response_model=OrderResponse)
+async def create_order(
+    file: UploadFile = File(...),
+    name: str = Form(...),
+    email: str = Form(...),
+    whatsapp: str = Form(...),
+    city: str = Form(...),
+    address: str = Form(...),
+    paper_format: CanvasFormat = Form(...),
+    finish: KitFinish = Form(...),
+    orientation: Orientation = Form("auto"),
+    num_colors: int = Form(...),
+    crop: str | None = Form(None),
+):
+    image_bytes = await file.read()
+    if not image_bytes:
+        raise HTTPException(status_code=400, detail="La imagen está vacía.")
+    _validate_num_colors(num_colors)
+
+    name = _require_text(name, "El nombre")
+    email = _require_text(email, "El email")
+    whatsapp = _require_text(whatsapp, "El WhatsApp")
+    city = _require_text(city, "La ciudad")
+    address = _require_text(address, "La dirección")
+
+    if finish == "bastidor" and paper_format == "60x75":
+        raise HTTPException(
+            status_code=400,
+            detail="El formato 60x75 solo se puede pedir enrollado; el bastidor no está disponible para ese tamaño.",
+        )
+
+    parsed_crop = _parse_crop(crop)
+    try:
+        effective_crop = resolve_effective_crop(
+            image_bytes, paper_format, orientation, parsed_crop
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    cropped_bytes = _cropped_jpeg(image_bytes, effective_crop)
+    created_at = datetime.now(timezone.utc).isoformat()
+    order_id = new_order_id()
+    record = OrderRecord(
+        order_id=order_id,
+        created_at=created_at,
+        name=name,
+        email=email,
+        whatsapp=whatsapp,
+        city=city,
+        address=address,
+        paper_format=paper_format,
+        finish=finish,
+        orientation=orientation,
+        num_colors=num_colors,
+        crop=effective_crop,
+        price="por definir",
+    )
+    save_order(
+        record,
+        image_bytes,
+        _original_suffix(file.filename, image_bytes),
+        cropped_bytes,
+    )
+    return OrderResponse(order_id=order_id, created_at=created_at)
 
 
 @app.get("/api/projects/{project_id}", response_model=ProjectPayload)

@@ -3,6 +3,7 @@ import type { ProjectPayload } from '../../types/api'
 
 type FinishedPaintingProps = {
   project: ProjectPayload
+  debug: boolean
   onEdit: () => void
 }
 
@@ -48,7 +49,7 @@ async function downloadPainting(project: ProjectPayload): Promise<void> {
   window.setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 
-export function FinishedPainting({ project, onEdit }: FinishedPaintingProps) {
+export function FinishedPainting({ project, debug, onEdit }: FinishedPaintingProps) {
   const [downloading, setDownloading] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -83,7 +84,11 @@ export function FinishedPainting({ project, onEdit }: FinishedPaintingProps) {
           <span
             key={color.index}
             style={{ background: color.hex }}
-            title={`#${color.index} · ${color.hex.toUpperCase()}`}
+            title={
+              debug
+                ? `#${color.index} · ${color.hex.toUpperCase()}`
+                : `Color ${color.index}`
+            }
           />
         ))}
       </div>

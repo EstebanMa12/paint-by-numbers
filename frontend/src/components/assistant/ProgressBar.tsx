@@ -48,7 +48,7 @@ export function ProgressBar({ paintedCount, totalCount }: ProgressBarProps) {
       title={`${paintedCount} de ${totalCount} regiones pintadas`}
     >
       <div
-        className="progress-track"
+        className={`progress-track${paintedCount <= 0 ? ' is-empty' : ''}`}
         role="progressbar"
         aria-valuemin={0}
         aria-valuemax={100}

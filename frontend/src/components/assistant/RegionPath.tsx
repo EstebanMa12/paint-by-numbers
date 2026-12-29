@@ -7,6 +7,7 @@ type RegionPathProps = {
   opacity: number
   stroke: string
   strokeWidth: number
+  hideStroke?: boolean
 }
 
 function RegionPathComponent({
@@ -15,6 +16,7 @@ function RegionPathComponent({
   opacity,
   stroke,
   strokeWidth,
+  hideStroke = false,
 }: RegionPathProps) {
   return (
     <path
@@ -22,8 +24,8 @@ function RegionPathComponent({
       fill={fill}
       fillOpacity={opacity}
       fillRule="evenodd"
-      stroke={stroke}
-      strokeWidth={strokeWidth}
+      stroke={hideStroke ? 'none' : stroke}
+      strokeWidth={hideStroke ? 0 : strokeWidth}
       data-region-id={region.id}
     />
   )

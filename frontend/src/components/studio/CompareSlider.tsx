@@ -1,6 +1,7 @@
 import { useRef } from 'react'
 import type { KeyboardEvent, PointerEvent } from 'react'
 import type { CropBox, PipelineStats } from '../../types/api'
+import { cropImageStyle } from '../../utils/crop'
 import { Icon } from '../Icon'
 
 type CompareSliderProps = {
@@ -115,23 +116,14 @@ export function CompareSlider({
       <div className="compare-layers">
         <img src={simulatedUrl} alt="Simulación pintada" draggable={false} />
         {crop ? (
-          <svg
+          <div
             className="compare-original-cropped"
             role="img"
             aria-label="Original recortado"
-            viewBox={`${crop.x * 1000} ${crop.y * 1000} ${crop.width * 1000} ${crop.height * 1000}`}
-            preserveAspectRatio="none"
             style={{ clipPath: `inset(0 ${100 - splitPct}% 0 0)` }}
           >
-            <image
-              href={originalUrl}
-              x={0}
-              y={0}
-              width={1000}
-              height={1000}
-              preserveAspectRatio="none"
-            />
-          </svg>
+            <img src={originalUrl} alt="" draggable={false} style={cropImageStyle(crop)} />
+          </div>
         ) : (
           <img
             className="compare-original"

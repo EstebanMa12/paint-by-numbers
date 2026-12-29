@@ -8,6 +8,7 @@ import {
 } from 'react'
 import type { PaletteColor, ProjectPayload, RegionVector } from '../../types/api'
 import type { SvgViewport } from '../../hooks/useSvgViewport'
+import { formatDetailScale } from '../../utils/labelMetrics'
 import { RegionLabel } from './RegionLabel'
 import { RegionPath } from './RegionPath'
 
@@ -37,7 +38,7 @@ type RegionAppearance = {
 const TEMPLATE_FILL = '#ffffff'
 const TEMPLATE_STROKE = '#94a3b8'
 const HIGHLIGHT_STROKE = '#1d4ed8'
-const LABEL_INK = '#64748b'
+const LABEL_INK = '#334155'
 const LABEL_INK_DARK = '#0f172a'
 const LABEL_INK_LIGHT = '#ffffff'
 
@@ -140,6 +141,15 @@ export function PaintCanvas({
     () => project.regions.filter(hasDrawablePath),
     [project.regions],
   )
+  const sharedBoundaries = useMemo(() => {
+    const paths = project.boundary_paths
+    if (!paths || paths.length === 0) {
+      return null
+    }
+    return paths.filter((path) => path.trim().length > 0)
+  }, [project.boundary_paths])
+  const useSharedBoundaries = sharedBoundaries !== null && sharedBoundaries.length > 0
+  const formatScale = formatDetailScale(project.width_mm, project.height_mm)
 
   const hexByColor = useMemo(() => {
     const map = new Map<number, string>()
@@ -265,10 +275,30 @@ export function PaintCanvas({
                   opacity={appearance.opacity}
                   stroke={appearance.stroke}
                   strokeWidth={appearance.strokeWidth}
+                  hideStroke={useSharedBoundaries}
                 />
               )
             })}
           </g>
+          {useSharedBoundaries && !finished && sharedBoundaries ? (
+            <g
+              className="boundary-layer"
+              pointerEvents="none"
+              aria-hidden="true"
+            >
+              {sharedBoundaries.map((path, index) => (
+                <path
+                  key={`boundary-${index}`}
+                  d={path}
+                  fill="none"
+                  stroke={TEMPLATE_STROKE}
+                  strokeWidth={0.28}
+                  strokeLinejoin="round"
+                  strokeLinecap="round"
+                />
+              ))}
+            </g>
+          ) : null}
           {!finished && selectedColor !== null ? (
             <g className="highlight-layer" pointerEvents="none" aria-hidden="true">
               {drawableRegions
@@ -308,6 +338,7 @@ export function PaintCanvas({
                   painted={painted}
                   dimmed={dimmed}
                   fill={labelFill(region, painted, selectedColor, hex)}
+                  formatScale={formatScale}
                 />
               )
             })}

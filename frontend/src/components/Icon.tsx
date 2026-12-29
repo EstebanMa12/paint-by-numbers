@@ -13,6 +13,8 @@ const paths = {
   back: <path d="m15 18-6-6 6-6" />,
   compare: <path d="m9 7-5 5 5 5m6-10 5 5-5 5" />,
   image: <><rect x="3" y="3" width="18" height="18" rx="2" /><circle cx="8.5" cy="8.5" r="1.5" /><path d="m21 15-5-5L5 21" /></>,
+  sliders: <><path d="M4 7h16M4 12h16M4 17h16" /><circle cx="8" cy="7" r="1.6" /><circle cx="16" cy="12" r="1.6" /><circle cx="10" cy="17" r="1.6" /></>,
+  grid: <><rect x="3" y="3" width="7" height="7" rx="1.5" /><rect x="14" y="3" width="7" height="7" rx="1.5" /><rect x="3" y="14" width="7" height="7" rx="1.5" /><rect x="14" y="14" width="7" height="7" rx="1.5" /></>,
 } satisfies Record<string, ReactNode>
 
 export type IconName = keyof typeof paths

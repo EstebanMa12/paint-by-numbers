@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import type { PaletteColor } from '../../types/api'
 import { formatPct } from '../../utils/format'
 import { Icon } from '../Icon'
@@ -14,6 +15,7 @@ type ColorDockProps = {
   onSelectColor: (colorIndex: number) => void
   onMarkColorComplete: () => void
   paintMode: boolean
+  debug: boolean
 }
 
 function isComplete(progress: ColorProgress): boolean {
@@ -27,14 +29,19 @@ export function ColorDock({
   onSelectColor,
   onMarkColorComplete,
   paintMode,
+  debug,
 }: ColorDockProps) {
+  const [gridOpen, setGridOpen] = useState(false)
   const active = palette.find((color) => color.index === selectedColor) ?? null
   const activeProgress = active
     ? (progressByColor[active.index] ?? { painted: 0, total: 0 })
     : null
 
   return (
-    <aside className="color-dock" aria-label="Selector de colores">
+    <aside
+      className={`color-dock${gridOpen ? ' is-grid-open' : ''}`}
+      aria-label="Selector de colores"
+    >
       <div className="color-dock-heading">
         <h2>Colores</h2>
         <span className="muted mono">{palette.length}</span>
@@ -49,7 +56,10 @@ export function ColorDock({
               aria-hidden="true"
             />
             <span className="active-color-info mono">
-              #{active.index} · {active.hex.toUpperCase()} · {formatPct(active.area_pct)}
+              #{active.index}
+              {debug ? ` · ${active.hex.toUpperCase()}` : ''}
+              {' · '}
+              {formatPct(active.area_pct)}
             </span>
           </div>
         ) : (
@@ -70,6 +80,16 @@ export function ColorDock({
             'Marcar color completo'
           )}
         </button>
+        <button
+          type="button"
+          className="color-dock-grid-toggle"
+          aria-expanded={gridOpen}
+          aria-controls="color-dock-palette"
+          onClick={() => setGridOpen((current) => !current)}
+        >
+          <Icon name="grid" size={16} />
+          {gridOpen ? 'Ocultar cuadrícula' : 'Ver cuadrícula'}
+        </button>
       </div>
 
       {activeProgress ? (
@@ -81,7 +101,11 @@ export function ColorDock({
         </p>
       ) : null}
 
-      <nav className="color-dock-list" aria-label="Colores de la paleta">
+      <nav
+        id="color-dock-palette"
+        className="color-dock-list"
+        aria-label="Colores de la paleta"
+      >
         {palette.map((color) => {
           const progress = progressByColor[color.index] ?? { painted: 0, total: 0 }
           const selected = selectedColor === color.index
@@ -93,8 +117,16 @@ export function ColorDock({
               className={`color-chip${selected ? ' is-active' : ''}${complete ? ' is-complete' : ''}`}
               style={{ background: color.hex }}
               aria-pressed={selected}
-              aria-label={`Color ${color.index}, ${color.hex.toUpperCase()}, ${progress.painted} de ${progress.total} regiones${complete ? ', completado' : ''}`}
-              title={`#${color.index} · ${color.hex.toUpperCase()} · ${progress.painted}/${progress.total}`}
+              aria-label={
+                debug
+                  ? `Color ${color.index}, ${color.hex.toUpperCase()}, ${progress.painted} de ${progress.total} regiones${complete ? ', completado' : ''}`
+                  : `Color ${color.index}, ${progress.painted} de ${progress.total} regiones${complete ? ', completado' : ''}`
+              }
+              title={
+                debug
+                  ? `#${color.index} · ${color.hex.toUpperCase()} · ${progress.painted}/${progress.total}`
+                  : `#${color.index} · ${progress.painted}/${progress.total}`
+              }
               onClick={() => {
                 onSelectColor(color.index)
               }}

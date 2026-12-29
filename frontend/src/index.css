@@ -6,6 +6,7 @@
   --border-strong: #cbd5e1;
   --text: #0f172a;
   --text-secondary: #64748b;
+  --text-inactive: #475569;
   --accent: #1d4ed8;
   --accent-hover: #1e40af;
   --accent-soft: #eff6ff;
@@ -199,6 +200,41 @@ p {
   opacity: 0.4;
 }
 
+.not-found-page {
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 32px 20px;
+  text-align: center;
+  background: var(--workspace);
+}
+
+.not-found-kicker {
+  color: var(--text-inactive);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.not-found-page h1 {
+  font-size: 28px;
+}
+
+.not-found-page .btn {
+  margin-top: 8px;
+}
+
+.error-retry {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+
 .field {
   display: flex;
   flex-direction: column;
@@ -294,5 +330,30 @@ p {
   *::after {
     transition-duration: 0.01ms !important;
     animation-duration: 0.01ms !important;
+  }
+}
+
+@media (max-width: 980px), (pointer: coarse) {
+  .btn {
+    min-height: 44px;
+  }
+
+  .icon-btn {
+    width: 44px;
+    height: 44px;
+  }
+
+  .text-input {
+    height: 44px;
+  }
+
+  .zoom-pill .icon-btn {
+    width: 44px;
+    height: 44px;
+  }
+
+  .zoom-fit {
+    height: 44px;
+    min-width: 44px;
   }
 }

@@ -1,19 +1,44 @@
 import { useEffect, useRef, useState } from 'react'
-import { generateProject, getErrorDetail } from '../api/client'
+import { generateProject, getErrorDetail, isConnectionError } from '../api/client'
 import { BrandMark, Icon } from '../components/Icon'
+import { CropEditor } from '../components/studio/CropEditor'
 import { GenerateResult } from '../components/studio/GenerateResult'
 import { ImageDropzone } from '../components/studio/ImageDropzone'
+import { KitOrderForm } from '../components/studio/KitOrderForm'
+import { KitSummary } from '../components/studio/KitSummary'
 import { PalettePanel } from '../components/studio/PalettePanel'
 import { PreviewViewer } from '../components/studio/PreviewViewer'
 import type { ViewMode } from '../components/studio/PreviewViewer'
+import { Recommendations } from '../components/studio/Recommendations'
 import { StudioControls } from '../components/studio/StudioControls'
+import { useDebugMode } from '../hooks/useDebugMode'
 import { useDebouncedPreview } from '../hooks/useDebouncedPreview'
+import { useMediaQuery } from '../hooks/useMediaQuery'
 import { useObjectUrl } from '../hooks/useObjectUrl'
-import { DEFAULT_STUDIO_PARAMS } from '../types/api'
-import type { CropBox, GenerateResponse, ImageDimensions, StudioParams } from '../types/api'
+import type {
+  CanvasFormat,
+  CropBox,
+  GenerateResponse,
+  ImageDimensions,
+  KitFinish,
+  StudioParams,
+} from '../types/api'
+import { outputAspect, refitCropToAspect } from '../utils/crop'
 import { formatMs } from '../utils/format'
 import { isAcceptedImage, makePreviewFile, readImageDimensions } from '../utils/image'
-import { Recommendations } from '../components/studio/Recommendations'
+import { effectiveCrop } from '../utils/recommendations'
+import {
+  DEFAULT_STUDIO_SESSION,
+  activeMemory,
+  activeModeId,
+  allowedKitFinish,
+  clearAllCrops,
+  deriveStudioParams,
+  isCanvasFormat,
+  patchActiveMemory,
+  studioParamsEqual,
+} from '../utils/studioModes'
+import type { DigitalSupport, StudioOutput, StudioSession } from '../utils/studioModes'
 import '../styles/studio.css'
 import '../styles/recommendations.css'
 
@@ -23,11 +48,11 @@ type ExportEntry = {
   result: GenerateResponse
   file: File
   params: StudioParams
-  baseUrl: string
 }
 
-function defaultAssistantBaseUrl(): string {
-  return window.location.origin
+function canvasFormatOf(format: StudioParams['paper_format']): CanvasFormat {
+  if (format === '60x75') return '60x75'
+  return '40x50'
 }
 
 export function StudioPage() {
@@ -36,31 +61,81 @@ export function StudioPage() {
   const [previewCropApplied, setPreviewCropApplied] = useState(false)
   const [dimensions, setDimensions] = useState<ImageDimensions | null>(null)
   const [showFaces, setShowFaces] = useState(false)
-  const [params, setParams] = useState<StudioParams>(DEFAULT_STUDIO_PARAMS)
+  const [session, setSession] = useState<StudioSession>(DEFAULT_STUDIO_SESSION)
   const [viewMode, setViewMode] = useState<ViewMode>('compare')
   const [zoom, setZoom] = useState(1)
-  const [assistantBaseUrl, setAssistantBaseUrl] = useState(defaultAssistantBaseUrl)
   const [generateStatus, setGenerateStatus] = useState<GenerateStatus>('idle')
   const [exportEntry, setExportEntry] = useState<ExportEntry | null>(null)
   const [exportOpen, setExportOpen] = useState(false)
   const [fileError, setFileError] = useState<string | null>(null)
   const [preparingPreview, setPreparingPreview] = useState(false)
   const [generateError, setGenerateError] = useState<string | null>(null)
+  const [generateCanRetry, setGenerateCanRetry] = useState(false)
+  const [cropEditorOpen, setCropEditorOpen] = useState(false)
+  const [kitSummaryOpen, setKitSummaryOpen] = useState(false)
+  const [kitOrderOpen, setKitOrderOpen] = useState(false)
+  const [settingsOpen, setSettingsOpen] = useState(false)
+  const mobile = useMediaQuery('(max-width: 980px)')
   const acceptIdRef = useRef(0)
   const generateControllerRef = useRef<AbortController | null>(null)
+  const derivedParams = deriveStudioParams(session)
+  const [params, setStableParams] = useState(derivedParams)
+  if (!studioParamsEqual(params, derivedParams)) {
+    setStableParams(derivedParams)
+  }
+  const mode = activeModeId(session)
+  const kit = session.output === 'kit'
 
   const originalUrl = useObjectUrl(originalFile)
-  const { preview, previewStatus, previewError } = useDebouncedPreview(
-    previewFile,
-    params,
-    previewCropApplied,
-  )
+  const { debug, technicalData, setTechnicalData } = useDebugMode()
+  const { preview, previewStatus, previewError, previewCanRetry, retryPreview } =
+    useDebouncedPreview(previewFile, params, previewCropApplied)
 
   useEffect(() => {
     return () => {
       generateControllerRef.current?.abort()
     }
   }, [])
+
+  if (!mobile && settingsOpen) {
+    setSettingsOpen(false)
+  }
+
+  useEffect(() => {
+    if (!settingsOpen) {
+      return
+    }
+    const previousOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    function onKey(event: KeyboardEvent) {
+      if (event.key === 'Escape') {
+        setSettingsOpen(false)
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => {
+      document.body.style.overflow = previousOverflow
+      window.removeEventListener('keydown', onKey)
+    }
+  }, [settingsOpen])
+
+  async function rebuildPreview(crop: CropBox | null) {
+    if (!originalFile) return
+    const acceptId = acceptIdRef.current + 1
+    acceptIdRef.current = acceptId
+    setPreparingPreview(true)
+    try {
+      const prepared = await makePreviewFile(originalFile, crop)
+      if (acceptId !== acceptIdRef.current) return
+      setPreviewFile(prepared.file)
+      setPreviewCropApplied(prepared.cropApplied)
+      setZoom(1)
+    } finally {
+      if (acceptId === acceptIdRef.current) {
+        setPreparingPreview(false)
+      }
+    }
+  }
 
   async function handleFile(file: File) {
     const acceptId = acceptIdRef.current + 1
@@ -73,13 +148,17 @@ export function StudioPage() {
     setPreviewCropApplied(false)
     setDimensions(null)
     setShowFaces(false)
-    setParams((current) => (current.crop ? { ...current, crop: null } : current))
+    setSession((current) => clearAllCrops(current))
     setExportEntry(null)
     setExportOpen(false)
     setGenerateStatus('idle')
     setGenerateError(null)
+    setGenerateCanRetry(false)
     setViewMode('compare')
     setZoom(1)
+    setCropEditorOpen(false)
+    setKitSummaryOpen(false)
+    setKitOrderOpen(false)
     setPreparingPreview(true)
 
     try {
@@ -99,47 +178,139 @@ export function StudioPage() {
     }
   }
 
+  function alignedCrop(
+    crop: CropBox | null,
+    paperFormat: StudioParams['paper_format'],
+    orientation: StudioParams['orientation'],
+  ): CropBox | null {
+    if (!crop || !dimensions) return crop
+    const aspect = outputAspect(dimensions, paperFormat, orientation, crop)
+    return refitCropToAspect(dimensions, crop, aspect)
+  }
+
+  function withCanvasMemory(
+    sessionState: StudioSession,
+    mode: 'digital-canvas' | 'kit',
+  ): StudioSession {
+    const memory = mode === 'kit' ? sessionState.kit : sessionState.digitalCanvas
+    const paper_format = isCanvasFormat(memory.paper_format)
+      ? memory.paper_format
+      : '40x50'
+    const crop = alignedCrop(memory.crop, paper_format, memory.orientation)
+    const nextMemory = { ...memory, paper_format, crop }
+    if (mode === 'kit') {
+      return {
+        ...sessionState,
+        kit: nextMemory,
+        kitFinish: allowedKitFinish(paper_format, sessionState.kitFinish),
+      }
+    }
+    return { ...sessionState, digitalCanvas: nextMemory }
+  }
+
   async function changeCrop(crop: CropBox | null) {
     if (!originalFile) return
-    const acceptId = acceptIdRef.current + 1
-    acceptIdRef.current = acceptId
-    setPreparingPreview(true)
-    try {
-      const prepared = await makePreviewFile(originalFile, crop)
-      if (acceptId !== acceptIdRef.current) return
-      setPreviewFile(prepared.file)
-      setPreviewCropApplied(prepared.cropApplied)
-      setParams((current) => ({ ...current, crop }))
-      setZoom(1)
-    } finally {
-      if (acceptId === acceptIdRef.current) {
-        setPreparingPreview(false)
+    const nextCrop = alignedCrop(crop, params.paper_format, params.orientation)
+    setSession((current) => patchActiveMemory(current, { crop: nextCrop }))
+    await rebuildPreview(nextCrop)
+  }
+
+  async function switchOutput(output: StudioOutput) {
+    if (output === session.output) return
+    let next: StudioSession = { ...session, output }
+    if (output === 'kit') {
+      next = withCanvasMemory(next, 'kit')
+    } else if (next.digitalSupport === 'canvas') {
+      next = withCanvasMemory(next, 'digital-canvas')
+    }
+    setSession(next)
+    setKitSummaryOpen(false)
+    setKitOrderOpen(false)
+    setExportOpen(false)
+    await rebuildPreview(activeMemory(next).crop)
+  }
+
+  async function switchDigitalSupport(support: DigitalSupport) {
+    if (support === session.digitalSupport) return
+    let next: StudioSession = { ...session, digitalSupport: support }
+    if (support === 'canvas') {
+      next = withCanvasMemory(next, 'digital-canvas')
+    }
+    setSession(next)
+    await rebuildPreview(activeMemory(next).crop)
+  }
+
+  function handleKitFinish(finish: KitFinish) {
+    setSession((current) => ({
+      ...current,
+      kitFinish: allowedKitFinish(activeMemory(current).paper_format, finish),
+    }))
+  }
+
+  async function applyParamsPatch(partial: Partial<StudioParams>) {
+    if ('crop' in partial) {
+      await changeCrop(partial.crop ?? null)
+      return
+    }
+
+    const memory = activeMemory(session)
+    const nextFormat = partial.paper_format ?? memory.paper_format
+    const nextOrientation = partial.orientation ?? memory.orientation
+    const formatChanged = nextFormat !== memory.paper_format
+    const orientationChanged = nextOrientation !== memory.orientation
+    let nextCrop = memory.crop
+
+    if ((formatChanged || orientationChanged) && memory.crop) {
+      nextCrop = alignedCrop(memory.crop, nextFormat, nextOrientation)
+    }
+
+    setSession((current) => {
+      let next = current
+      if (partial.paper_format !== undefined || partial.orientation !== undefined || partial.num_colors !== undefined) {
+        next = patchActiveMemory(next, {
+          paper_format: nextFormat,
+          orientation: nextOrientation,
+          num_colors: partial.num_colors ?? memory.num_colors,
+          crop: nextCrop,
+        })
       }
+      if (partial.detail_level !== undefined && current.output === 'digital') {
+        next = { ...next, detail_level: partial.detail_level }
+      }
+      if (partial.palette_style !== undefined && current.output === 'digital') {
+        next = { ...next, palette_style: partial.palette_style }
+      }
+      if (partial.enhance_faces !== undefined && current.output === 'digital') {
+        next = { ...next, enhance_faces: partial.enhance_faces }
+      }
+      if (current.output === 'kit') {
+        next = {
+          ...next,
+          kitFinish: allowedKitFinish(nextFormat, next.kitFinish),
+        }
+      }
+      return next
+    })
+
+    if ((formatChanged || orientationChanged) && memory.crop) {
+      await rebuildPreview(nextCrop)
     }
   }
 
-  async function runGeneration(
-    file: File,
-    generationParams: StudioParams,
-    baseUrl: string,
-  ) {
+  async function runGeneration(file: File, generationParams: StudioParams) {
     generateControllerRef.current?.abort()
     const controller = new AbortController()
     generateControllerRef.current = controller
     setGenerateStatus('loading')
     setGenerateError(null)
+    setGenerateCanRetry(false)
 
     try {
-      const result = await generateProject(
-        file,
-        generationParams,
-        baseUrl,
-        controller.signal,
-      )
+      const result = await generateProject(file, generationParams, controller.signal)
       if (controller.signal.aborted) {
         return
       }
-      setExportEntry({ result, file, params: generationParams, baseUrl })
+      setExportEntry({ result, file, params: generationParams })
       setExportOpen(true)
       setGenerateStatus('ready')
     } catch (error: unknown) {
@@ -148,6 +319,7 @@ export function StudioPage() {
       }
       setGenerateStatus('error')
       setGenerateError(getErrorDetail(error))
+      setGenerateCanRetry(isConnectionError(error))
     } finally {
       if (generateControllerRef.current === controller) {
         generateControllerRef.current = null
@@ -155,30 +327,32 @@ export function StudioPage() {
     }
   }
 
-  function handleGenerate() {
+  function handlePrimaryAction() {
     if (!originalFile || preparingPreview || generateStatus === 'loading') {
       return
     }
-    const baseUrl = assistantBaseUrl.trim() || defaultAssistantBaseUrl()
+    if (kit) {
+      setKitSummaryOpen(true)
+      return
+    }
     if (
       exportEntry &&
       exportEntry.file === originalFile &&
-      exportEntry.params === params &&
-      exportEntry.baseUrl === baseUrl
+      exportEntry.params === params
     ) {
       setGenerateError(null)
+      setGenerateCanRetry(false)
       setExportOpen(true)
       return
     }
-    void runGeneration(originalFile, params, baseUrl)
+    void runGeneration(originalFile, params)
   }
 
-  function handleUpdateUrl(baseUrl: string) {
-    if (!exportEntry || generateStatus === 'loading') {
+  function retryGeneration() {
+    if (!originalFile || preparingPreview || generateStatus === 'loading') {
       return
     }
-    setAssistantBaseUrl(baseUrl)
-    void runGeneration(exportEntry.file, exportEntry.params, baseUrl)
+    void runGeneration(originalFile, params)
   }
 
   const generateResult = exportEntry?.result ?? null
@@ -186,6 +360,9 @@ export function StudioPage() {
   const stats = preview?.stats ?? generateResult?.stats ?? null
   const generating = generateStatus === 'loading'
   const processing = preparingPreview || previewStatus === 'loading'
+  const kitFrame =
+    originalFile && dimensions ? effectiveCrop(dimensions, params) : null
+  const kitCrop = kitFrame?.crop ?? null
 
   let statusClass = 'status-pill'
   let statusContent
@@ -200,13 +377,22 @@ export function StudioPage() {
     statusContent = 'Error en la vista previa'
   } else if (stats) {
     statusClass += ' is-ready'
-    statusContent = (
+    statusContent = debug ? (
       <>
         Listo · <span className="mono">{formatMs(stats.processing_ms)}</span>
       </>
+    ) : (
+      'Listo'
     )
   } else {
     statusContent = 'Esperando una foto'
+  }
+
+  let primaryLabel = 'Descargar PDF + QR'
+  if (kit) {
+    primaryLabel = 'Revisar kit'
+  } else if (generating) {
+    primaryLabel = 'Generando plantilla…'
   }
 
   return (
@@ -221,15 +407,17 @@ export function StudioPage() {
             <span className="status-dot" aria-hidden="true" />
             <span>{statusContent}</span>
           </div>
-          <button
-            type="button"
-            className="btn btn-primary studio-generate-btn"
-            disabled={!originalFile || preparingPreview || generating}
-            onClick={handleGenerate}
-          >
-            <Icon name="file" size={17} />
-            <span>{generating ? 'Generando plantilla…' : 'Generar PDF + Asistente QR'}</span>
-          </button>
+          {mobile ? null : (
+            <button
+              type="button"
+              className="btn btn-primary studio-generate-btn"
+              disabled={!originalFile || preparingPreview || generating}
+              onClick={handlePrimaryAction}
+            >
+              <Icon name="file" size={17} />
+              <span>{primaryLabel}</span>
+            </button>
+          )}
         </div>
       </header>
 
@@ -238,11 +426,19 @@ export function StudioPage() {
           <p className="error-banner" role="alert">
             No se pudo generar la plantilla. {generateError}
           </p>
+          {generateCanRetry ? (
+            <button type="button" className="btn" onClick={retryGeneration}>
+              Reintentar
+            </button>
+          ) : null}
           <button
             type="button"
             className="icon-btn"
             aria-label="Cerrar aviso"
-            onClick={() => setGenerateError(null)}
+            onClick={() => {
+              setGenerateError(null)
+              setGenerateCanRetry(false)
+            }}
           >
             <Icon name="close" />
           </button>
@@ -261,30 +457,63 @@ export function StudioPage() {
             }}
             onReject={setFileError}
           />
-          <StudioControls
-            params={params}
-            onChange={setParams}
-            assistantBaseUrl={assistantBaseUrl}
-            onAssistantBaseUrlChange={setAssistantBaseUrl}
-          />
-          {originalFile && dimensions ? (
+          {mobile ? (
+            <StudioControls
+              part="output"
+              params={params}
+              output={session.output}
+              digitalSupport={session.digitalSupport}
+              kitFinish={session.kitFinish}
+              onOutputChange={(output) => {
+                void switchOutput(output)
+              }}
+              onDigitalSupportChange={(support) => {
+                void switchDigitalSupport(support)
+              }}
+              onKitFinishChange={handleKitFinish}
+              onParamsChange={(partial) => {
+                void applyParamsPatch(partial)
+              }}
+              technicalData={technicalData}
+              onTechnicalDataChange={setTechnicalData}
+            />
+          ) : (
+            <StudioControls
+              params={params}
+              output={session.output}
+              digitalSupport={session.digitalSupport}
+              kitFinish={session.kitFinish}
+              onOutputChange={(output) => {
+                void switchOutput(output)
+              }}
+              onDigitalSupportChange={(support) => {
+                void switchDigitalSupport(support)
+              }}
+              onKitFinishChange={handleKitFinish}
+              onParamsChange={(partial) => {
+                void applyParamsPatch(partial)
+              }}
+              technicalData={technicalData}
+              onTechnicalDataChange={setTechnicalData}
+            />
+          )}
+          {!mobile && originalFile && dimensions ? (
             <Recommendations
               dimensions={dimensions}
               preview={preview}
               params={params}
+              mode={mode}
               busy={processing}
               showFaces={showFaces}
+              debug={debug}
               onToggleFaces={() => setShowFaces((value) => !value)}
+              onAdjustCrop={() => setCropEditorOpen(true)}
               onChange={(partial) => {
-                if ('crop' in partial) {
-                  void changeCrop(partial.crop ?? null)
-                } else {
-                  setParams((current) => ({ ...current, ...partial }))
-                }
+                void applyParamsPatch(partial)
               }}
             />
           ) : null}
-          {exportEntry ? (
+          {!mobile && exportEntry && !kit ? (
             <button
               type="button"
               className="btn studio-reopen"
@@ -303,7 +532,7 @@ export function StudioPage() {
             preview={preview}
             paperFormat={params.paper_format}
             showFaces={showFaces}
-            cropped={params.crop !== null}
+            cropped={params.crop !== null || isCanvasFormat(params.paper_format)}
             viewMode={viewMode}
             onViewModeChange={setViewMode}
             zoom={zoom}
@@ -311,6 +540,8 @@ export function StudioPage() {
             loading={previewStatus === 'loading'}
             preparing={preparingPreview}
             previewError={previewStatus === 'error' ? previewError : null}
+            previewCanRetry={previewStatus === 'error' && previewCanRetry}
+            onRetryPreview={retryPreview}
             onDropFile={(file) => {
               if (!isAcceptedImage(file)) {
                 setFileError('Solo se aceptan imágenes JPG o PNG.')
@@ -327,19 +558,171 @@ export function StudioPage() {
             palette={palette}
             stats={stats}
             requestedColors={params.num_colors}
+            hasFile={originalFile !== null}
+            loading={processing}
+            error={previewStatus === 'error' ? previewError : null}
+            debug={debug}
           />
         </aside>
       </div>
 
-      {exportOpen && exportEntry ? (
+      {exportOpen && exportEntry && !kit ? (
         <GenerateResult
           result={exportEntry.result}
           paperFormat={exportEntry.params.paper_format}
-          generating={generating}
           error={generateError}
+          debug={debug}
           onClose={() => setExportOpen(false)}
-          onUpdateUrl={handleUpdateUrl}
         />
+      ) : null}
+
+      {cropEditorOpen && originalUrl && dimensions ? (
+        <CropEditor
+          originalUrl={originalUrl}
+          dimensions={dimensions}
+          paperFormat={params.paper_format}
+          orientation={params.orientation}
+          crop={params.crop}
+          onClose={() => setCropEditorOpen(false)}
+          onApply={(crop) => {
+            setCropEditorOpen(false)
+            void changeCrop(crop)
+          }}
+        />
+      ) : null}
+
+      {kitSummaryOpen && originalUrl && kitFrame ? (
+        <KitSummary
+          originalUrl={originalUrl}
+          crop={kitFrame.crop}
+          widthMm={kitFrame.widthMm}
+          heightMm={kitFrame.heightMm}
+          paperFormat={params.paper_format}
+          finish={session.kitFinish}
+          numColors={params.num_colors}
+          onClose={() => setKitSummaryOpen(false)}
+          onRequest={() => {
+            setKitSummaryOpen(false)
+            setKitOrderOpen(true)
+          }}
+        />
+      ) : null}
+
+      {kitOrderOpen && originalFile && isCanvasFormat(params.paper_format) ? (
+        <KitOrderForm
+          originalFile={originalFile}
+          paperFormat={canvasFormatOf(params.paper_format)}
+          finish={allowedKitFinish(params.paper_format, session.kitFinish)}
+          orientation={params.orientation}
+          numColors={params.num_colors}
+          crop={kitCrop}
+          onClose={() => setKitOrderOpen(false)}
+        />
+      ) : null}
+
+      {mobile ? (
+        <div className="studio-mobile-bar">
+          <button
+            type="button"
+            className="btn studio-settings-btn"
+            aria-expanded={settingsOpen}
+            aria-controls="studio-settings-sheet"
+            onClick={() => setSettingsOpen(true)}
+          >
+            <Icon name="sliders" size={17} />
+            Ajustes
+          </button>
+          <button
+            type="button"
+            className="btn btn-primary studio-generate-btn"
+            disabled={!originalFile || preparingPreview || generating}
+            onClick={handlePrimaryAction}
+          >
+            <Icon name="file" size={17} />
+            <span>{primaryLabel}</span>
+          </button>
+        </div>
+      ) : null}
+
+      {mobile && settingsOpen ? (
+        <div
+          className="studio-settings-overlay"
+          onClick={() => setSettingsOpen(false)}
+        >
+          <div
+            id="studio-settings-sheet"
+            className="studio-settings-sheet"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="studio-settings-title"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="studio-settings-sheet-header">
+              <h2 id="studio-settings-title">Ajustes</h2>
+              <button
+                type="button"
+                className="icon-btn"
+                aria-label="Cerrar ajustes"
+                onClick={() => setSettingsOpen(false)}
+              >
+                <Icon name="close" />
+              </button>
+            </div>
+            <div className="studio-settings-sheet-body">
+              <StudioControls
+                part="settings"
+                params={params}
+                output={session.output}
+                digitalSupport={session.digitalSupport}
+                kitFinish={session.kitFinish}
+                onOutputChange={(output) => {
+                  void switchOutput(output)
+                }}
+                onDigitalSupportChange={(support) => {
+                  void switchDigitalSupport(support)
+                }}
+                onKitFinishChange={handleKitFinish}
+                onParamsChange={(partial) => {
+                  void applyParamsPatch(partial)
+                }}
+                technicalData={technicalData}
+                onTechnicalDataChange={setTechnicalData}
+              />
+              {originalFile && dimensions ? (
+                <Recommendations
+                  dimensions={dimensions}
+                  preview={preview}
+                  params={params}
+                  mode={mode}
+                  busy={processing}
+                  showFaces={showFaces}
+                  debug={debug}
+                  onToggleFaces={() => setShowFaces((value) => !value)}
+                  onAdjustCrop={() => {
+                    setSettingsOpen(false)
+                    setCropEditorOpen(true)
+                  }}
+                  onChange={(partial) => {
+                    void applyParamsPatch(partial)
+                  }}
+                />
+              ) : null}
+              {exportEntry && !kit ? (
+                <button
+                  type="button"
+                  className="btn studio-reopen"
+                  disabled={generating}
+                  onClick={() => {
+                    setSettingsOpen(false)
+                    setExportOpen(true)
+                  }}
+                >
+                  Ver último PDF + QR
+                </button>
+              ) : null}
+            </div>
+          </div>
+        </div>
       ) : null}
     </div>
   )

@@ -1,13 +1,20 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { ApiRequestError, getErrorDetail, getProject, isAbortError } from '../api/client'
+import {
+  ApiRequestError,
+  getErrorDetail,
+  getProject,
+  isAbortError,
+  isConnectionError,
+} from '../api/client'
 import { Icon } from '../components/Icon'
-import { formatMm } from '../utils/format'
+import { formatMm, formatPaperLabel } from '../utils/format'
 import { ColorDock, type ColorProgress } from '../components/assistant/ColorDock'
 import { FinishedPainting } from '../components/assistant/FinishedPainting'
 import { PaintCanvas } from '../components/assistant/PaintCanvas'
 import { ProgressBar } from '../components/assistant/ProgressBar'
 import { ZoomControls } from '../components/assistant/ZoomControls'
+import { useDebugMode } from '../hooks/useDebugMode'
 import { usePaintProgress } from '../hooks/usePaintProgress'
 import { useSvgViewport } from '../hooks/useSvgViewport'
 import type { ProjectPayload } from '../types/api'
@@ -40,6 +47,8 @@ export function AssistantPage() {
   const [project, setProject] = useState<ProjectPayload | null>(null)
   const [loadStatus, setLoadStatus] = useState<LoadStatus>(id ? 'loading' : 'not-found')
   const [errorDetail, setErrorDetail] = useState(id ? '' : 'Proyecto no encontrado.')
+  const [loadCanRetry, setLoadCanRetry] = useState(false)
+  const [loadAttempt, setLoadAttempt] = useState(0)
   const [selectedColor, setSelectedColor] = useState<number | null>(null)
   const [paintMode, setPaintMode] = useState(false)
   const [editingFinished, setEditingFinished] = useState(false)
@@ -53,13 +62,16 @@ export function AssistantPage() {
     if (!id) {
       setLoadStatus('not-found')
       setErrorDetail('Proyecto no encontrado.')
+      setLoadCanRetry(false)
     } else {
       setLoadStatus('loading')
       setErrorDetail('')
+      setLoadCanRetry(false)
     }
   }
 
   const { paintedIds, toggleRegion, markRegions, resetProgress } = usePaintProgress(id)
+  const { debug } = useDebugMode()
   const isCompleted =
     project !== null &&
     project.regions.length > 0 &&
@@ -95,6 +107,7 @@ export function AssistantPage() {
         setProject(payload)
         setSelectedColor(payload.palette[0]?.index ?? null)
         setLoadStatus('ready')
+        setLoadCanRetry(false)
       })
       .catch((error: unknown) => {
         if (isAbortError(error)) {
@@ -103,16 +116,18 @@ export function AssistantPage() {
         if (error instanceof ApiRequestError && error.status === 404) {
           setLoadStatus('not-found')
           setErrorDetail('Proyecto no encontrado.')
+          setLoadCanRetry(false)
           return
         }
         setLoadStatus('error')
         setErrorDetail(getErrorDetail(error))
+        setLoadCanRetry(isConnectionError(error))
       })
 
     return () => {
       controller.abort()
     }
-  }, [id])
+  }, [id, loadAttempt])
 
   const progressByColor = useMemo(() => {
     if (!project) {
@@ -169,7 +184,27 @@ export function AssistantPage() {
       case 'not-found':
         return <p className="assistant-status error-banner">{errorDetail}</p>
       case 'error':
-        return <p className="assistant-status error-banner">{errorDetail}</p>
+        return (
+          <div className="assistant-status assistant-error">
+            <p className="error-banner" role="alert">
+              {errorDetail}
+            </p>
+            {loadCanRetry ? (
+              <button
+                type="button"
+                className="btn"
+                onClick={() => {
+                  setLoadStatus('loading')
+                  setErrorDetail('')
+                  setLoadCanRetry(false)
+                  setLoadAttempt((count) => count + 1)
+                }}
+              >
+                Reintentar
+              </button>
+            ) : null}
+          </div>
+        )
       case 'ready':
         if (!project) {
           return <p className="assistant-status">Cargando proyecto…</p>
@@ -198,6 +233,7 @@ export function AssistantPage() {
               {finished ? (
                 <FinishedPainting
                   project={project}
+                  debug={debug}
                   onEdit={() => {
                     setEditingFinished(true)
                     setPaintMode(true)
@@ -211,6 +247,7 @@ export function AssistantPage() {
                   onSelectColor={handleSelectColor}
                   onMarkColorComplete={handleMarkColorComplete}
                   paintMode={paintMode}
+                  debug={debug}
                 />
               )}
             </div>
@@ -238,7 +275,7 @@ export function AssistantPage() {
           <h1>
             {project ? (
               <>
-                {project.paper_format}
+                {formatPaperLabel(project.paper_format)}
                 <span className="assistant-title-colors">
                   {' '}· {project.palette.length} colores
                 </span>

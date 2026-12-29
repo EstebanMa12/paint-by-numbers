@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
-import { getErrorDetail, isAbortError, previewImage } from '../api/client'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { getErrorDetail, isAbortError, isConnectionError, previewImage } from '../api/client'
 import type { PreviewResponse, StudioParams } from '../types/api'
 
 const PREVIEW_DEBOUNCE_MS = 350
@@ -10,6 +10,8 @@ export type DebouncedPreviewState = {
   preview: PreviewResponse | null
   previewStatus: PreviewStatus
   previewError: string | null
+  previewCanRetry: boolean
+  retryPreview: () => void
 }
 
 type PreviewEntry = {
@@ -22,6 +24,7 @@ type PreviewErrorEntry = {
   file: File
   params: StudioParams
   detail: string
+  canRetry: boolean
 }
 
 export function useDebouncedPreview(
@@ -32,7 +35,14 @@ export function useDebouncedPreview(
   const [entry, setEntry] = useState<PreviewEntry | null>(null)
   const [previewStatus, setPreviewStatus] = useState<PreviewStatus>('idle')
   const [errorEntry, setErrorEntry] = useState<PreviewErrorEntry | null>(null)
+  const [retryCount, setRetryCount] = useState(0)
   const requestIdRef = useRef(0)
+
+  const retryPreview = useCallback(() => {
+    setErrorEntry(null)
+    setPreviewStatus('loading')
+    setRetryCount((count) => count + 1)
+  }, [])
 
   useEffect(() => {
     if (!previewFile) {
@@ -61,7 +71,12 @@ export function useDebouncedPreview(
             return
           }
           setPreviewStatus('error')
-          setErrorEntry({ file: previewFile, params, detail: getErrorDetail(error) })
+          setErrorEntry({
+            file: previewFile,
+            params,
+            detail: getErrorDetail(error),
+            canRetry: isConnectionError(error),
+          })
         })
     }, PREVIEW_DEBOUNCE_MS)
 
@@ -69,18 +84,24 @@ export function useDebouncedPreview(
       window.clearTimeout(timer)
       controller.abort()
     }
-  }, [previewFile, params, cropApplied])
+  }, [previewFile, params, cropApplied, retryCount])
 
   if (!previewFile) {
-    return { preview: null, previewStatus: 'idle', previewError: null }
+    return {
+      preview: null,
+      previewStatus: 'idle',
+      previewError: null,
+      previewCanRetry: false,
+      retryPreview,
+    }
   }
 
   const sameFile = entry?.file === previewFile
   const preview = sameFile ? entry.preview : null
-  const previewError =
+  const sameError =
     errorEntry?.file === previewFile && errorEntry.params === params
-      ? errorEntry.detail
-      : null
+  const previewError = sameError ? errorEntry.detail : null
+  const previewCanRetry = sameError ? errorEntry.canRetry : false
 
   let status: PreviewStatus = 'loading'
   if (previewError) {
@@ -89,5 +110,5 @@ export function useDebouncedPreview(
     status = 'ready'
   }
 
-  return { preview, previewStatus: status, previewError }
+  return { preview, previewStatus: status, previewError, previewCanRetry, retryPreview }
 }

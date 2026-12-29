@@ -118,8 +118,8 @@ export function ImageDropzone({
             <span className="studio-upload-icon">
               <Icon name="upload" size={18} />
             </span>
-            <strong>Arrastra una foto aquí</strong>
-            <span>o elige un archivo JPG o PNG</span>
+            <strong>Elegir foto</strong>
+            <span>JPG o PNG. También puedes arrastrarla aquí</span>
           </label>
         )}
       </div>

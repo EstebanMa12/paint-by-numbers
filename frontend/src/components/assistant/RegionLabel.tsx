@@ -1,15 +1,13 @@
 import { memo } from 'react'
 import type { RegionVector } from '../../types/api'
+import { labelFontSizeMm, shouldShowRegionLabel } from '../../utils/labelMetrics'
 
 type RegionLabelProps = {
   region: RegionVector
   painted: boolean
   dimmed: boolean
   fill: string
-}
-
-function labelFontSize(radius: number): number {
-  return Math.max(1.2, radius * 0.92)
+  formatScale: number
 }
 
 function RegionLabelComponent({
@@ -17,18 +15,26 @@ function RegionLabelComponent({
   painted,
   dimmed,
   fill,
+  formatScale,
 }: RegionLabelProps) {
-  if (region.label_radius < 0.7) {
+  if (
+    !shouldShowRegionLabel(
+      region.readable,
+      region.label_radius,
+      region.color_index,
+      formatScale,
+    )
+  ) {
     return null
   }
 
-  const opacity = painted ? 0.16 : dimmed ? 0.28 : 0.92
+  const opacity = painted ? 0.22 : dimmed ? 0.58 : 0.94
 
   return (
     <text
       x={region.label_x}
       y={region.label_y}
-      fontSize={labelFontSize(region.label_radius)}
+      fontSize={labelFontSizeMm(region.label_radius, formatScale)}
       textAnchor="middle"
       dominantBaseline="central"
       fill={fill}

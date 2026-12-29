@@ -1,12 +1,15 @@
 from __future__ import annotations
 
+import json
 import secrets
 from pathlib import Path
 
-from app.schemas import ProjectPayload
+from app.schemas import OrderRecord, ProjectPayload
 
 DATA_DIR = Path(__file__).resolve().parent.parent / "data" / "projects"
+ORDERS_DIR = Path(__file__).resolve().parent.parent / "data" / "orders"
 DATA_DIR.mkdir(parents=True, exist_ok=True)
+ORDERS_DIR.mkdir(parents=True, exist_ok=True)
 
 
 def new_project_id() -> str:
@@ -14,10 +17,21 @@ def new_project_id() -> str:
     return secrets.token_urlsafe(6)
 
 
-def project_dir(project_id: str) -> Path:
+def new_order_id() -> str:
+    return secrets.token_urlsafe(8)
+
+
+def _safe_id(value: str) -> str:
     # Evita path traversal si alguien pasa caracteres raros
-    safe_id = "".join(c for c in project_id if c.isalnum() or c in "-_")
-    return DATA_DIR / safe_id
+    return "".join(c for c in value if c.isalnum() or c in "-_")
+
+
+def project_dir(project_id: str) -> Path:
+    return DATA_DIR / _safe_id(project_id)
+
+
+def order_dir(order_id: str) -> Path:
+    return ORDERS_DIR / _safe_id(order_id)
 
 
 def save_project(payload: ProjectPayload, pdf_bytes: bytes) -> Path:
@@ -39,3 +53,28 @@ def load_project(project_id: str) -> ProjectPayload | None:
 def get_pdf_path(project_id: str) -> Path | None:
     pdf_path = project_dir(project_id) / "template.pdf"
     return pdf_path if pdf_path.exists() else None
+
+
+def save_order(
+    record: OrderRecord,
+    original_bytes: bytes,
+    original_suffix: str,
+    cropped_bytes: bytes | None = None,
+) -> Path:
+    odir = order_dir(record.order_id)
+    odir.mkdir(parents=True, exist_ok=True)
+    suffix = original_suffix if original_suffix.startswith(".") else f".{original_suffix}"
+    if suffix.lower() not in {".jpg", ".jpeg", ".png", ".webp", ".bmp", ".gif"}:
+        suffix = ".bin"
+    original_name = f"original{suffix.lower()}"
+    (odir / original_name).write_bytes(original_bytes)
+    payload = record.model_dump()
+    payload["original_filename"] = original_name
+    if cropped_bytes is not None:
+        (odir / "cropped.jpg").write_bytes(cropped_bytes)
+        payload["cropped_filename"] = "cropped.jpg"
+    (odir / "order.json").write_text(
+        json.dumps(payload, ensure_ascii=False, indent=2),
+        encoding="utf-8",
+    )
+    return odir
