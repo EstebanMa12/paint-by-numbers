@@ -1,38 +1,67 @@
 import { memo } from 'react'
 import type { RegionVector } from '../../types/api'
+import { screenLabelSizeMm, shouldShowRegionLabel } from '../../utils/labelMetrics'
 
 type RegionLabelProps = {
   region: RegionVector
   painted: boolean
-  dimmed: boolean
+  active: boolean
   fill: string
-}
-
-function labelFontSize(radius: number): number {
-  return Math.max(1.2, radius * 0.92)
+  formatScale: number
+  pxPerMm: number
+  highContrast: boolean
 }
 
 function RegionLabelComponent({
   region,
   painted,
-  dimmed,
+  active,
   fill,
+  formatScale,
+  pxPerMm,
+  highContrast,
 }: RegionLabelProps) {
-  if (region.label_radius < 0.7) {
+  if (
+    !shouldShowRegionLabel(
+      region.readable,
+      region.label_radius,
+      region.color_index,
+      formatScale,
+    )
+  ) {
     return null
   }
 
-  const opacity = painted ? 0.16 : dimmed ? 0.28 : 0.92
+  const size = screenLabelSizeMm(region.label_radius, formatScale, pxPerMm, active)
+  const outlined = highContrast && !painted
+  const style = outlined
+    ? {
+        fill: 'var(--color-canvas-ink-dark)',
+        stroke: 'var(--color-canvas-ink-light)',
+        strokeWidth: size * 0.32,
+        strokeLinejoin: 'round' as const,
+        paintOrder: 'stroke',
+      }
+    : active
+      ? {
+          fill,
+          stroke: fill === 'var(--color-canvas-ink-light)' ? 'var(--color-canvas-ink-dark)' : 'var(--color-canvas-ink-light)',
+          strokeWidth: size * 0.18,
+          strokeLinejoin: 'round' as const,
+          paintOrder: 'stroke',
+        }
+      : { fill }
 
   return (
     <text
       x={region.label_x}
       y={region.label_y}
-      fontSize={labelFontSize(region.label_radius)}
+      fontSize={size}
+      fontWeight={active || highContrast ? 800 : 600}
       textAnchor="middle"
       dominantBaseline="central"
-      fill={fill}
-      opacity={opacity}
+      style={style}
+      opacity={painted ? 0.25 : 1}
     >
       {region.color_index}
     </text>

@@ -8,6 +8,8 @@ import {
 } from 'react'
 import type { PaletteColor, ProjectPayload, RegionVector } from '../../types/api'
 import type { SvgViewport } from '../../hooks/useSvgViewport'
+import { formatDetailScale, quantizeScale } from '../../utils/labelMetrics'
+import { swatchTone } from '../palette/paletteModel'
 import { RegionLabel } from './RegionLabel'
 import { RegionPath } from './RegionPath'
 
@@ -17,6 +19,7 @@ type PaintCanvasProps = {
   paintedIds: Set<number>
   paintMode: boolean
   finished?: boolean
+  highContrast?: boolean
   viewport: SvgViewport
   containerRef: RefObject<HTMLDivElement | null>
   isTapGesture: (event: ReactPointerEvent) => boolean
@@ -34,12 +37,13 @@ type RegionAppearance = {
   strokeWidth: number
 }
 
-const TEMPLATE_FILL = '#ffffff'
-const TEMPLATE_STROKE = '#94a3b8'
-const HIGHLIGHT_STROKE = '#1d4ed8'
-const LABEL_INK = '#64748b'
-const LABEL_INK_DARK = '#0f172a'
-const LABEL_INK_LIGHT = '#ffffff'
+const TEMPLATE_FILL = 'var(--color-canvas)'
+const TEMPLATE_STROKE = 'var(--color-canvas-line)'
+const HIGHLIGHT_STROKE = 'var(--color-primary)'
+const LABEL_INK = 'var(--color-canvas-ink)'
+const LABEL_INK_DARK = 'var(--color-canvas-ink-dark)'
+const LABEL_INK_LIGHT = 'var(--color-canvas-ink-light)'
+const ARTWORK_FRAME = { fill: TEMPLATE_FILL, stroke: 'var(--color-border)' }
 
 function hasDrawablePath(region: RegionVector): boolean {
   return region.path.trim().length > 0
@@ -47,25 +51,7 @@ function hasDrawablePath(region: RegionVector): boolean {
 
 function paletteHex(palette: PaletteColor[], colorIndex: number): string {
   const match = palette.find((color) => color.index === colorIndex)
-  return match?.hex ?? '#c8bfb2'
-}
-
-function hexLuminance(hex: string): number {
-  const raw = hex.startsWith('#') ? hex.slice(1) : hex
-  if (raw.length !== 6) {
-    return 1
-  }
-  const r = Number.parseInt(raw.slice(0, 2), 16)
-  const g = Number.parseInt(raw.slice(2, 4), 16)
-  const b = Number.parseInt(raw.slice(4, 6), 16)
-  if (![r, g, b].every((channel) => Number.isFinite(channel))) {
-    return 1
-  }
-  return (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255
-}
-
-function contrastingInk(hex: string): string {
-  return hexLuminance(hex) > 0.62 ? LABEL_INK_DARK : LABEL_INK_LIGHT
+  return match?.hex ?? 'var(--color-canvas-fallback)'
 }
 
 function regionAppearance(
@@ -73,6 +59,7 @@ function regionAppearance(
   painted: boolean,
   selectedColor: number | null,
   hex: string,
+  highContrast: boolean,
 ): RegionAppearance {
   if (painted) {
     return {
@@ -82,12 +69,14 @@ function regionAppearance(
       strokeWidth: 0.22,
     }
   }
+  const line = highContrast ? LABEL_INK_DARK : TEMPLATE_STROKE
+  const lineWidth = highContrast ? 0.45 : 0.28
   if (selectedColor === null) {
     return {
       fill: TEMPLATE_FILL,
       opacity: 1,
-      stroke: TEMPLATE_STROKE,
-      strokeWidth: 0.28,
+      stroke: line,
+      strokeWidth: lineWidth,
     }
   }
   if (region.color_index === selectedColor) {
@@ -101,21 +90,9 @@ function regionAppearance(
   return {
     fill: TEMPLATE_FILL,
     opacity: 1,
-    stroke: TEMPLATE_STROKE,
-    strokeWidth: 0.22,
+    stroke: line,
+    strokeWidth: lineWidth,
   }
-}
-
-function labelFill(
-  region: RegionVector,
-  painted: boolean,
-  selectedColor: number | null,
-  hex: string,
-): string {
-  if (!painted && selectedColor === region.color_index) {
-    return contrastingInk(hex)
-  }
-  return LABEL_INK
 }
 
 export function PaintCanvas({
@@ -124,6 +101,7 @@ export function PaintCanvas({
   paintedIds,
   paintMode,
   finished = false,
+  highContrast = false,
   viewport,
   containerRef,
   isTapGesture,
@@ -140,6 +118,15 @@ export function PaintCanvas({
     () => project.regions.filter(hasDrawablePath),
     [project.regions],
   )
+  const sharedBoundaries = useMemo(() => {
+    const paths = project.boundary_paths
+    if (!paths || paths.length === 0) {
+      return null
+    }
+    return paths.filter((path) => path.trim().length > 0)
+  }, [project.boundary_paths])
+  const useSharedBoundaries = sharedBoundaries !== null && sharedBoundaries.length > 0
+  const formatScale = formatDetailScale(project.width_mm, project.height_mm)
 
   const hexByColor = useMemo(() => {
     const map = new Map<number, string>()
@@ -148,6 +135,15 @@ export function PaintCanvas({
     }
     return map
   }, [project.palette])
+
+  const inkByColor = useMemo(() => {
+    const map = new Map<number, string>()
+    for (const color of project.palette) {
+      map.set(color.index, swatchTone(color.rgb) === 'dark' ? LABEL_INK_LIGHT : LABEL_INK_DARK)
+    }
+    return map
+  }, [project.palette])
+  const pxPerMm = quantizeScale(viewport.scale)
 
   useLayoutEffect(() => {
     const container = containerRef.current
@@ -219,7 +215,7 @@ export function PaintCanvas({
             <>
               <defs>
                 <filter id={shadowId} x="-10%" y="-10%" width="120%" height="120%">
-                  <feDropShadow dx="0" dy="1.2" stdDeviation="2.2" floodColor="#0f172a" floodOpacity="0.12" />
+                  <feDropShadow dx="0" dy="1.2" stdDeviation="2.2" style={{ floodColor: 'var(--shadow-color)' }} floodOpacity="0.12" />
                 </filter>
               </defs>
               <rect
@@ -228,8 +224,7 @@ export function PaintCanvas({
                 width={project.width_mm + 8}
                 height={project.height_mm + 8}
                 rx={1.5}
-                fill="#ffffff"
-                stroke="#e2e8f0"
+                style={ARTWORK_FRAME}
                 strokeWidth={0.4}
                 filter={`url(#${shadowId})`}
                 pointerEvents="none"
@@ -241,8 +236,7 @@ export function PaintCanvas({
             y={0}
             width={project.width_mm}
             height={project.height_mm}
-            fill="#ffffff"
-            stroke="#e2e8f0"
+            style={ARTWORK_FRAME}
             strokeWidth={0.4}
           />
           <g className="region-layer">
@@ -256,6 +250,7 @@ export function PaintCanvas({
                 painted,
                 selectedColor,
                 hex,
+                highContrast,
               )
               return (
                 <RegionPath
@@ -264,13 +259,38 @@ export function PaintCanvas({
                   fill={appearance.fill}
                   opacity={appearance.opacity}
                   stroke={appearance.stroke}
-                  strokeWidth={appearance.strokeWidth}
+                  strokeWidth={finished ? 0.6 : appearance.strokeWidth}
+                  hideStroke={useSharedBoundaries}
                 />
               )
             })}
           </g>
+          {useSharedBoundaries && !finished && sharedBoundaries ? (
+            <g
+              className="boundary-layer"
+              style={{ stroke: highContrast ? LABEL_INK_DARK : TEMPLATE_STROKE }}
+              pointerEvents="none"
+              aria-hidden="true"
+            >
+              {sharedBoundaries.map((path, index) => (
+                <path
+                  key={`boundary-${index}`}
+                  d={path}
+                  fill="none"
+                  strokeWidth={highContrast ? 0.45 : 0.28}
+                  strokeLinejoin="round"
+                  strokeLinecap="round"
+                />
+              ))}
+            </g>
+          ) : null}
           {!finished && selectedColor !== null ? (
-            <g className="highlight-layer" pointerEvents="none" aria-hidden="true">
+            <g
+              className="highlight-layer"
+              style={{ stroke: HIGHLIGHT_STROKE }}
+              pointerEvents="none"
+              aria-hidden="true"
+            >
               {drawableRegions
                 .filter(
                   (region) =>
@@ -282,8 +302,7 @@ export function PaintCanvas({
                     d={region.path}
                     fill="none"
                     fillRule="evenodd"
-                    stroke={HIGHLIGHT_STROKE}
-                    strokeWidth={1.8}
+                    strokeWidth={highContrast ? 2.6 : 1.8}
                     strokeLinejoin="round"
                     vectorEffect="non-scaling-stroke"
                   />
@@ -294,20 +313,21 @@ export function PaintCanvas({
           <g className="label-layer" pointerEvents="none" aria-hidden="true">
             {drawableRegions.map((region) => {
               const painted = paintedIds.has(region.id)
-              const dimmed =
-                selectedColor !== null &&
-                region.color_index !== selectedColor &&
-                !painted
-              const hex =
-                hexByColor.get(region.color_index) ??
-                paletteHex(project.palette, region.color_index)
+              const active = !painted && selectedColor === region.color_index
               return (
                 <RegionLabel
                   key={region.id}
                   region={region}
                   painted={painted}
-                  dimmed={dimmed}
-                  fill={labelFill(region, painted, selectedColor, hex)}
+                  active={active}
+                  fill={
+                    active
+                      ? (inkByColor.get(region.color_index) ?? LABEL_INK_DARK)
+                      : LABEL_INK
+                  }
+                  formatScale={formatScale}
+                  pxPerMm={pxPerMm}
+                  highContrast={highContrast}
                 />
               )
             })}

@@ -1,9 +1,8 @@
 import type { ChangeEvent } from 'react'
-import {
-  NUM_COLORS_MAX,
-  NUM_COLORS_MIN,
-  clampNumColors,
-} from '../../types/api'
+import faithfulThumb from '../../assets/estilo-fiel.jpg'
+import popArtThumb from '../../assets/estilo-pop-art.jpg'
+import vibrantThumb from '../../assets/estilo-vibrante.jpg'
+import { NUM_COLORS_MAX, NUM_COLORS_MIN, clampNumColors } from '../../types/api'
 import type {
   DetailLevel,
   Orientation,
@@ -11,38 +10,35 @@ import type {
   PaperFormat,
   StudioParams,
 } from '../../types/api'
+import { formatCm, formatDetailLabel, formatPaperLabel, formatZones } from '../../utils/format'
+import { PAPER_MM } from '../../utils/recommendations'
+import { detailPresets, isCanvasFormat } from '../../utils/studioModes'
+import type { DigitalSupport, StudioIntention, StudioOutput } from '../../utils/studioModes'
+import { Icon } from '../Icon'
 
 type StudioControlsProps = {
   params: StudioParams
-  onChange: (params: StudioParams) => void
-  assistantBaseUrl: string
-  onAssistantBaseUrlChange: (value: string) => void
+  output: StudioOutput
+  digitalSupport: DigitalSupport
+  intention: StudioIntention
+  onOutputChange: (output: StudioOutput) => void
+  onDigitalSupportChange: (support: DigitalSupport) => void
+  onIntentionChange: (intention: StudioIntention) => void
+  onParamsChange: (partial: Partial<StudioParams>) => void
+  onAdjustCrop: () => void
+  technicalData: boolean
+  onTechnicalDataChange: (value: boolean) => void
+  totalZones?: number | null
 }
 
 const PAPER_FORMATS: PaperFormat[] = ['A4', 'Carta', 'A3']
+const CANVAS_FORMATS: PaperFormat[] = ['40x50', '60x75']
 const ORIENTATIONS: Orientation[] = ['auto', 'portrait', 'landscape']
 const DETAIL_LEVELS: DetailLevel[] = ['amplio', 'medio', 'fino']
-const PALETTE_STYLES: PaletteStyle[] = ['fiel', 'vibrante']
-const COLOR_PRESETS = [
-  { value: 12, label: 'Fácil' },
-  { value: 18, label: 'Equilibrado' },
-  { value: 24, label: 'Detallado' },
-] as const
-
-function paperFormatLabel(format: PaperFormat): string {
-  switch (format) {
-    case 'A4':
-      return 'A4'
-    case 'Carta':
-      return 'Carta'
-    case 'A3':
-      return 'A3'
-    default: {
-      const exhaustive: never = format
-      return exhaustive
-    }
-  }
-}
+const STYLES: { value: PaletteStyle; label: string; thumb: string; hint: string }[] = [
+  { value: 'fiel', label: 'Fiel a la foto', thumb: faithfulThumb, hint: 'Colores reales de tu foto.' },
+  { value: 'vibrante', label: 'Vibrante', thumb: vibrantThumb, hint: 'Colores más vivos e intensos.' },
+]
 
 function orientationLabel(orientation: Orientation): string {
   switch (orientation) {
@@ -59,14 +55,14 @@ function orientationLabel(orientation: Orientation): string {
   }
 }
 
-function detailLevelLabel(level: DetailLevel): string {
+function zoneLabel(level: DetailLevel): string {
   switch (level) {
     case 'amplio':
-      return 'Amplio'
+      return 'Grandes'
     case 'medio':
-      return 'Medio'
+      return 'Medianas'
     case 'fino':
-      return 'Fino'
+      return 'Pequeñas'
     default: {
       const exhaustive: never = level
       return exhaustive
@@ -74,165 +70,328 @@ function detailLevelLabel(level: DetailLevel): string {
   }
 }
 
-function paletteStyleLabel(style: PaletteStyle): string {
-  switch (style) {
-    case 'fiel':
-      return 'Fiel a la foto'
-    case 'vibrante':
-      return 'Vibrante'
+function detailHint(level: DetailLevel): string {
+  switch (level) {
+    case 'amplio':
+      return 'Son pocas zonas, fáciles de rellenar y rápidas de terminar.'
+    case 'medio':
+      return 'Conserva más rasgos de tu foto sin que pintar se vuelva difícil.'
+    case 'fino':
+      return 'Tiene muchas zonas pequeñas: se parece más a tu foto y toma más tiempo.'
     default: {
-      const exhaustive: never = style
+      const exhaustive: never = level
       return exhaustive
     }
   }
 }
 
+function paperSizeCm(format: PaperFormat): string {
+  const [width, height] = PAPER_MM[format]
+  return `${formatCm(width)} × ${formatCm(height)} cm`
+}
+
+function printNote(format: PaperFormat, output: StudioOutput): string {
+  if (output === 'kit') {
+    return `Recibes un lienzo de ${formatPaperLabel(format)} listo para pintar.`
+  }
+  if (isCanvasFormat(format)) {
+    return `Se imprime en una hoja de ${formatPaperLabel(format)} a tamaño real.`
+  }
+  return `Se imprime en una hoja ${formatPaperLabel(format)} de ${paperSizeCm(format)}, con margen alrededor.`
+}
+
 export function StudioControls({
   params,
-  onChange,
-  assistantBaseUrl,
-  onAssistantBaseUrlChange,
+  output,
+  digitalSupport,
+  intention,
+  onOutputChange,
+  onDigitalSupportChange,
+  onIntentionChange,
+  onParamsChange,
+  onAdjustCrop,
+  technicalData,
+  onTechnicalDataChange,
+  totalZones = null,
 }: StudioControlsProps) {
-  function patch(partial: Partial<StudioParams>) {
-    onChange({ ...params, ...partial })
-  }
+  const digital = output === 'digital'
+  const canvasMode = !digital || digitalSupport === 'canvas'
+  const presets = detailPresets(params.paper_format)
+  const activePreset = presets.find(
+    (preset) =>
+      preset.detail_level === params.detail_level && preset.num_colors === params.num_colors,
+  )
+  const style = STYLES.find((item) => item.value === params.palette_style) ?? STYLES[0]
 
   function handleColors(event: ChangeEvent<HTMLInputElement>) {
-    patch({ num_colors: clampNumColors(Number(event.target.value)) })
+    onParamsChange({ num_colors: clampNumColors(Number(event.target.value)) })
   }
 
   return (
-    <section className="studio-controls" aria-label="Ajustes de la plantilla">
-      <div className="field">
-        <span className="field-label">Formato físico</span>
-        <div className="segmented" role="group" aria-label="Formato de papel">
-          {PAPER_FORMATS.map((format) => (
+    <div className="studio-controls">
+      <section className="control-group" aria-labelledby="control-output">
+        <h2 id="control-output">¿Qué quieres?</h2>
+        <div className="choice-grid" role="group" aria-labelledby="control-output">
+          <button
+            type="button"
+            className="choice-card output-card"
+            aria-pressed={digital}
+            onClick={() => onOutputChange('digital')}
+          >
+            <Icon name="file" size={18} />
+            <span>Plantilla digital PDF</span>
+          </button>
+          <button
+            type="button"
+            className="choice-card output-card"
+            aria-pressed={!digital}
+            onClick={() => onOutputChange('kit')}
+          >
+            <Icon name="brush" size={18} />
+            <span>Kit físico en lienzo</span>
+          </button>
+        </div>
+      </section>
+
+      {digital ? (
+        <section className="control-group" aria-labelledby="control-style">
+          <h2 id="control-style">Estilo</h2>
+          <div className="style-grid" role="group" aria-labelledby="control-style">
+            {STYLES.map((item) => (
+              <button
+                key={item.value}
+                type="button"
+                className="choice-card style-card"
+                aria-pressed={params.palette_style === item.value}
+                onClick={() => onParamsChange({ palette_style: item.value })}
+              >
+                <img src={item.thumb} alt="" width={160} height={160} />
+                <span>{item.label}</span>
+                {params.palette_style === item.value ? (
+                  <span className="style-check" aria-hidden="true">
+                    <Icon name="check" size={10} />
+                  </span>
+                ) : null}
+              </button>
+            ))}
+            <button type="button" className="choice-card style-card is-soon" disabled>
+              <img src={popArtThumb} alt="" width={160} height={160} />
+              <span>Pop art</span>
+              <span className="style-soon">Próximamente</span>
+            </button>
+          </div>
+          <p className="control-hint">{style.hint}</p>
+        </section>
+      ) : null}
+
+      <section className="control-group" aria-labelledby="control-size">
+        <div className="control-heading">
+          <h2 id="control-size">Tamaño de la obra</h2>
+          {digital ? (
+            <div className="pill-switch" role="group" aria-label="¿Dónde lo imprimes?">
+              <button
+                type="button"
+                aria-pressed={digitalSupport === 'paper'}
+                onClick={() => onDigitalSupportChange('paper')}
+              >
+                Papel
+              </button>
+              <button
+                type="button"
+                aria-pressed={digitalSupport === 'canvas'}
+                onClick={() => onDigitalSupportChange('canvas')}
+              >
+                Lienzo
+              </button>
+            </div>
+          ) : null}
+        </div>
+        <div
+          className={`choice-grid${canvasMode ? '' : ' is-three'}`}
+          role="group"
+          aria-labelledby="control-size"
+        >
+          {(canvasMode ? CANVAS_FORMATS : PAPER_FORMATS).map((format) => (
             <button
               key={format}
               type="button"
+              className="choice-card size-card"
               aria-pressed={params.paper_format === format}
-              onClick={() => patch({ paper_format: format })}
+              onClick={() => onParamsChange({ paper_format: format })}
             >
-              {paperFormatLabel(format)}
+              {format === '40x50' ? <span className="size-badge">Recomendado</span> : null}
+              <strong>{formatPaperLabel(format)}</strong>
             </button>
           ))}
         </div>
-      </div>
-
-      <div className="field">
-        <span className="field-label">Orientación</span>
-        <div className="segmented segmented-orientation" role="group" aria-label="Orientación">
-          {ORIENTATIONS.map((orientation) => (
-            <button
-              key={orientation}
-              type="button"
-              aria-pressed={params.orientation === orientation}
-              onClick={() => patch({ orientation })}
-            >
-              {orientationLabel(orientation)}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      <div className="field">
-        <div className="field-heading">
-          <label htmlFor="studio-color-count">Cantidad de colores</label>
-          <output className="color-count mono" htmlFor="studio-color-count">
-            {params.num_colors}
-          </output>
-        </div>
-        <div className="color-presets" role="group" aria-label="Presets de colores">
-          {COLOR_PRESETS.map((preset) => (
-            <button
-              key={preset.value}
-              type="button"
-              className="color-preset"
-              aria-pressed={params.num_colors === preset.value}
-              onClick={() => patch({ num_colors: preset.value })}
-            >
-              {preset.label} {preset.value}
-            </button>
-          ))}
-        </div>
-        <div className="studio-slider">
-          <span className="mono">{NUM_COLORS_MIN}</span>
-          <input
-            id="studio-color-count"
-            type="range"
-            min={NUM_COLORS_MIN}
-            max={NUM_COLORS_MAX}
-            step={1}
-            value={params.num_colors}
-            onChange={handleColors}
-          />
-          <span className="mono">{NUM_COLORS_MAX}</span>
-        </div>
-      </div>
-
-      <div className="field">
-        <span className="field-label">Nivel de detalle</span>
-        <div className="segmented" role="group" aria-label="Nivel de detalle">
-          {DETAIL_LEVELS.map((level) => (
-            <button
-              key={level}
-              type="button"
-              aria-pressed={params.detail_level === level}
-              onClick={() => patch({ detail_level: level })}
-            >
-              {detailLevelLabel(level)}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      <div className="field">
-        <span className="field-label">Estilo de paleta</span>
-        <div className="segmented segmented-two" role="group" aria-label="Estilo de paleta">
-          {PALETTE_STYLES.map((style) => (
-            <button
-              key={style}
-              type="button"
-              aria-pressed={params.palette_style === style}
-              onClick={() => patch({ palette_style: style })}
-            >
-              {paletteStyleLabel(style)}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      <div className="field">
-        <label className="studio-face-toggle">
-          <input
-            type="checkbox"
-            checked={params.enhance_faces}
-            onChange={(event) => patch({ enhance_faces: event.target.checked })}
-          />
-          <span>Mejorar rostros</span>
-        </label>
-        <p className="muted studio-small">
-          Conserva mejor los rasgos y aclara suavemente las caras en sombra.
+        <p className="control-hint control-note">
+          <Icon name="grid" size={14} />
+          <span>{printNote(params.paper_format, output)}</span>
         </p>
-      </div>
+      </section>
 
-      <details className="studio-lan-field">
-        <summary>Conexión del celular</summary>
-        <div className="field">
-          <label htmlFor="assistant-base-url">URL del asistente en la red local</label>
-          <input
-            id="assistant-base-url"
-            className="text-input"
-            type="url"
-            value={assistantBaseUrl}
-            placeholder="http://192.168.x.x:5173"
-            onChange={(event) => onAssistantBaseUrlChange(event.target.value)}
-          />
-          <p className="muted studio-lan-hint">
-            Usa la IP de tu computadora para escanear el QR desde otro dispositivo.
-          </p>
+      <section className="control-group" aria-labelledby="control-detail">
+        <h2 id="control-detail">Nivel de detalle</h2>
+        <div className="choice-grid is-three" role="group" aria-labelledby="control-detail">
+          {presets.map((preset) => (
+            <button
+              key={preset.detail_level}
+              type="button"
+              className="choice-card detail-card"
+              aria-pressed={activePreset === preset}
+              title={detailHint(preset.detail_level)}
+              onClick={() => onParamsChange({ ...preset })}
+            >
+              <span>{formatDetailLabel(preset.detail_level)}</span>
+              <span className="detail-count tabular">{preset.num_colors} colores</span>
+            </button>
+          ))}
         </div>
-      </details>
-    </section>
+        <p className="control-hint" aria-live="polite">
+          <strong>
+            {activePreset ? formatDetailLabel(params.detail_level) : 'Personalizado'} ·{' '}
+            {params.num_colors} colores · zonas {zoneLabel(params.detail_level).toLowerCase()}
+          </strong>
+          . {detailHint(params.detail_level)}
+          {totalZones !== null ? (
+            <span className="detail-total tabular"> Tu plantilla tiene {formatZones(totalZones)}.</span>
+          ) : null}
+        </p>
+      </section>
+
+      <div className="control-secondary">
+        <button type="button" className="btn studio-crop-btn" onClick={onAdjustCrop}>
+          <Icon name="crop" size={16} />
+          Ajustar encuadre
+        </button>
+        {params.crop ? (
+          <button
+            type="button"
+            className="btn btn-ghost studio-restore-btn"
+            onClick={() => onParamsChange({ crop: null })}
+          >
+            Restaurar foto completa
+          </button>
+        ) : null}
+
+        <details className="studio-advanced">
+          <summary>
+            <Icon name="chevron" size={14} />
+            Ajustes avanzados
+          </summary>
+          <div className="studio-advanced-body">
+            <div className="field">
+              <span className="field-label" id="control-orientation">Orientación</span>
+              <div
+                className="segmented segmented-orientation"
+                role="group"
+                aria-labelledby="control-orientation"
+              >
+                {ORIENTATIONS.map((orientation) => (
+                  <button
+                    key={orientation}
+                    type="button"
+                    aria-pressed={params.orientation === orientation}
+                    onClick={() => onParamsChange({ orientation })}
+                  >
+                    {orientationLabel(orientation)}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="field">
+              <div className="field-heading">
+                <label htmlFor="studio-color-count">Cantidad de colores</label>
+                <output className="color-count tabular" htmlFor="studio-color-count">
+                  {params.num_colors}
+                </output>
+              </div>
+              <div className="studio-slider">
+                <span className="tabular">{NUM_COLORS_MIN}</span>
+                <input
+                  id="studio-color-count"
+                  type="range"
+                  min={NUM_COLORS_MIN}
+                  max={NUM_COLORS_MAX}
+                  step={1}
+                  value={params.num_colors}
+                  onChange={handleColors}
+                />
+                <span className="tabular">{NUM_COLORS_MAX}</span>
+              </div>
+            </div>
+
+            <div className="field">
+              <span className="field-label" id="control-zones">Tamaño de zonas</span>
+              <div className="segmented" role="group" aria-labelledby="control-zones">
+                {DETAIL_LEVELS.map((level) => (
+                  <button
+                    key={level}
+                    type="button"
+                    aria-pressed={params.detail_level === level}
+                    onClick={() => onParamsChange({ detail_level: level })}
+                  >
+                    {zoneLabel(level)}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="field">
+              <label className="studio-face-toggle">
+                <input
+                  type="checkbox"
+                  checked={params.enhance_faces}
+                  onChange={(event) => onParamsChange({ enhance_faces: event.target.checked })}
+                />
+                <span>Mejorar rostros</span>
+              </label>
+              <p className="control-hint">
+                Conserva mejor los rasgos y aclara suavemente las caras en sombra.
+              </p>
+            </div>
+
+            <div className="field">
+              <span className="field-label" id="control-intention">¿Para quién es?</span>
+              <div
+                className="segmented segmented-two"
+                role="group"
+                aria-labelledby="control-intention"
+              >
+                <button
+                  type="button"
+                  aria-pressed={intention === 'self'}
+                  onClick={() => onIntentionChange('self')}
+                >
+                  Para mí
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={intention === 'gift'}
+                  onClick={() => onIntentionChange('gift')}
+                >
+                  Es un regalo
+                </button>
+              </div>
+              {intention === 'gift' && !digital ? (
+                <p className="control-hint">
+                  El kit llega en empaque neutro. Confirmamos los detalles contigo antes del pedido.
+                </p>
+              ) : null}
+            </div>
+
+            <label className="studio-face-toggle">
+              <input
+                type="checkbox"
+                checked={technicalData}
+                onChange={(event) => onTechnicalDataChange(event.target.checked)}
+              />
+              <span>Mostrar datos técnicos</span>
+            </label>
+          </div>
+        </details>
+      </div>
+    </div>
   )
 }

@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+
+<html class="light" lang="es"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>v4 · Revisa tu kit físico — Paint by Numbers</title>
+<link href="https://fonts.googleapis.com" rel="preconnect"/>
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400..700;1,9..40,400..700&amp;family=Plus+Jakarta+Sans:wght@500;600;700;800&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script id="tailwind-config">
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          colors: {
+            "primary": "#2355D6",
+            "background-light": "#f6f6f8",
+            "background-dark": "#121620",
+          },
+          fontFamily: {
+            "display": ["Public Sans"]
+          },
+          borderRadius: {"DEFAULT": "0.5rem", "lg": "1rem", "xl": "1.5rem", "full": "9999px"},
+        },
+      },
+    }
+  </script>
+<style>
+    :root {
+      --color-primary: #2355D6;
+      --color-primary-hover: #1A43B0;
+      --color-accent: #F5A623;
+      --color-accent-soft: #FFF5DB;
+      --color-accent-ink: #7A4B00;
+      --color-bg: #F8F9FB;
+      --color-surface: #FFFFFF;
+      --color-surface-subtle: #F1F3F7;
+      --color-text: #181C24;
+      --color-text-muted: #555E6D;
+      --color-border: #E2E6EE;
+    }
+
+    body {
+      font-family: 'DM Sans', sans-serif;
+      background-color: var(--color-bg);
+      color: var(--color-text);
+      -webkit-font-smoothing: antialiased;
+    }
+
+    h1, h2, h3, h4, .font-headline, .font-label {
+      font-family: 'Plus Jakarta Sans', sans-serif;
+    }
+
+    .bg-gallery { background-color: var(--color-bg); }
+    .bg-studio-surface { background-color: var(--color-surface); }
+    .bg-studio-subtle { background-color: var(--color-surface-subtle); }
+    .text-ink { color: var(--color-text); }
+    .text-muted-ink { color: var(--color-text-muted); }
+    .border-studio { border-color: var(--color-border); }
+    .bg-sunflower-soft { background-color: var(--color-accent-soft); }
+    .text-sunflower-ink { color: var(--color-accent-ink); }
+    .border-sunflower { border-color: var(--color-accent); }
+    .bg-sunflower { background-color: var(--color-accent); }
+    .hover-primary:hover { background-color: var(--color-primary-hover); }
+
+    .modal-shadow {
+      box-shadow: 0 24px 60px -12px rgba(24, 28, 36, 0.16), 0 8px 24px -6px rgba(24, 28, 36, 0.08);
+    }
+
+    .studio-card-shadow {
+      box-shadow: 0 12px 32px -8px rgba(24, 28, 36, 0.08);
+    }
+
+    .material-symbols-outlined {
+      font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+    }
+  </style>
+</head>
+<body class="bg-gallery text-ink min-h-screen overflow-hidden relative select-none">
+<!-- Background Studio Workspace (Dimmed & Softly Blurred) -->
+<div class="flex flex-col h-screen w-full filter blur-[3px] opacity-85 pointer-events-none">
+<!-- TopNavBar -->
+<header class="bg-studio-surface border-b border-studio w-full h-[60px] flex items-center justify-between px-4 md:px-6 shrink-0">
+<div class="flex items-center gap-3">
+<div class="w-8 h-8 rounded-lg bg-primary flex items-center justify-center text-white">
+<span class="material-symbols-outlined text-[18px]">palette</span>
+</div>
+<span class="text-lg font-headline font-bold text-ink tracking-tight">Paint by Numbers</span>
+</div>
+<nav class="hidden md:flex items-center gap-1 bg-studio-subtle p-1 rounded-full">
+<a class="text-muted-ink font-label font-medium px-4 py-1.5 rounded-full text-sm" href="#">Comparar</a>
+<a class="bg-studio-surface text-primary font-label font-semibold rounded-full px-4 py-1.5 shadow-sm text-sm" href="#">Simulación</a>
+<a class="text-muted-ink font-label font-medium px-4 py-1.5 rounded-full text-sm" href="#">Plantilla</a>
+</nav>
+<div class="flex items-center gap-2.5">
+<button class="text-muted-ink font-label font-medium text-sm px-3.5 py-2 rounded-lg border border-studio bg-studio-surface" type="button">Cambiar foto</button>
+<button class="bg-primary text-white font-label font-semibold text-sm px-4 py-2 rounded-lg" type="button">Crear mi plantilla</button>
+</div>
+</header>
+<!-- Studio Body -->
+<div class="flex flex-1 overflow-hidden">
+<!-- Left Sidebar -->
+<aside class="w-[340px] bg-studio-surface border-r border-studio p-5 flex flex-col gap-5 shrink-0">
+<div>
+<p class="font-label font-semibold text-xs text-muted-ink uppercase tracking-wider mb-3">Formato de tu obra</p>
+<div class="flex flex-col gap-2.5">
+<div class="p-3.5 rounded-xl border border-studio bg-studio-surface flex items-center justify-between">
+<div>
+<p class="font-headline font-semibold text-sm text-ink">Plantilla digital</p>
+<p class="text-xs text-muted-ink">Descarga inmediata para imprimir</p>
+</div>
+<span class="material-symbols-outlined text-muted-ink text-[20px]">description</span>
+</div>
+<div class="p-3.5 rounded-xl border-2 border-primary bg-studio-surface flex flex-col gap-3">
+<div class="flex items-center justify-between">
+<div>
+<div class="flex items-center gap-2">
+<p class="font-headline font-semibold text-sm text-ink">Kit físico en lienzo</p>
+<span class="bg-sunflower-soft text-sunflower-ink font-label font-semibold text-[11px] px-2 py-0.5 rounded-full">Recomendado</span>
+</div>
+<p class="text-xs text-muted-ink mt-0.5">Lienzo impreso, pinturas y pinceles</p>
+</div>
+</div>
+<!-- Size 40x50 cm -->
+<div class="p-3 rounded-lg bg-studio-subtle border border-studio flex flex-col gap-2.5">
+<div class="flex items-center justify-between">
+<span class="font-headline font-semibold text-sm text-ink">40 × 50 cm</span>
+<span class="w-2 h-2 rounded-full bg-primary"></span>
+</div>
+<div class="grid grid-cols-2 gap-1 bg-studio-surface p-1 rounded-lg border border-studio">
+<span class="text-center text-xs font-label font-medium text-muted-ink py-1.5 rounded-md">Enrollado</span>
+<span class="text-center text-xs font-label font-semibold text-white bg-primary py-1.5 rounded-md">En bastidor</span>
+</div>
+</div>
+<!-- Size 60x75 cm -->
+<div class="p-3 rounded-lg bg-studio-surface border border-studio flex items-center justify-between opacity-75">
+<span class="font-headline font-medium text-sm text-ink">60 × 75 cm</span>
+<span class="text-xs font-label font-medium text-muted-ink bg-studio-subtle px-2.5 py-1 rounded-full">Solo enrollado</span>
+</div>
+</div>
+</div>
+</div>
+</aside>
+<!-- Main Canvas Area -->
+<main class="flex-1 bg-gallery flex items-center justify-center p-10">
+<div class="w-[520px] h-[640px] bg-studio-surface rounded-xl studio-card-shadow border border-studio p-6 flex items-center justify-center">
+<div class="w-full h-full rounded-lg bg-studio-subtle"></div>
+</div>
+</main>
+</div>
+</div>
+<!-- Light Cool Overlay -->
+<div class="fixed inset-0 bg-[#181C24]/25 backdrop-blur-[2px] flex items-center justify-center p-4 z-50">
+<!-- Centered Clean White Modal -->
+<div aria-labelledby="modal-title" aria-modal="true" class="bg-white w-full max-w-[900px] rounded-[20px] border border-[#E2E6EE] modal-shadow overflow-hidden" role="dialog">
+<div class="flex items-start justify-between px-7 pt-6 pb-4">
+<div>
+<h1 class="font-headline font-bold text-[22px] leading-tight text-[#181C24]" id="modal-title">Revisa tu kit físico</h1>
+<p class="text-sm text-[#555E6D] mt-1">Confirma los detalles antes de enviar tu solicitud.</p>
+</div>
+<button aria-label="Cerrar" class="w-9 h-9 rounded-full flex items-center justify-center text-[#555E6D] hover:bg-[#F1F3F7] hover:text-[#181C24] transition-colors" type="button">
+<span class="material-symbols-outlined text-[20px]">close</span>
+</button>
+</div>
+<div class="px-7 pb-5 grid grid-cols-12 gap-6 items-start">
+<div class="col-span-5">
+<div class="rounded-xl overflow-hidden border border-[#E2E6EE] bg-[#F8F9FB] aspect-[4/3]">
+<img alt="Vista previa de tu cuadro en bastidor" class="w-full h-full object-cover" src="https://lh3.googleusercontent.com/aida-public/AB6AXuCSPoScHaMmsSQDeVdJychcmGtGgJcook2PA15CESuxgNfeCJF2Pxm3gO5-_mIntz4k58PaaH3MDCMnKm0qoso-xtLav0j0yhyekHJ-gO9aJ-N13AHUnsXLDzlP-ScdrPx_B-Z7CGu0tGUG12PpqJPJYc-VEWJnIYtNEOCu8MVsIIdZXcHTShipo5pRen2YElYZ01cNX5wyH1sxcWG5eyd42h7KGuPICjKOF3FRCiFrCDWBuGhDPC5kjzfFK0eh"/>
+</div>
+<div class="mt-4">
+<p class="font-headline font-bold text-[13px] text-[#181C24] mb-2">¿Para quién es?</p>
+<div class="grid grid-cols-2 gap-2" role="radiogroup" aria-label="¿Para quién es?">
+<button class="h-11 rounded-[10px] border border-[#E2E6EE] bg-white text-[13px] font-headline font-semibold text-[#181C24] flex items-center justify-center gap-1.5" type="button" role="radio" aria-checked="false"><span class="material-symbols-outlined text-[17px] text-[#555E6D]">person</span>Para mí</button>
+<button class="h-11 rounded-[10px] border-2 border-[#2355D6] bg-[#EEF4FF] text-[13px] font-headline font-semibold text-[#2355D6] flex items-center justify-center gap-1.5" type="button" role="radio" aria-checked="true"><span class="material-symbols-outlined text-[17px]">redeem</span>Es un regalo<span class="material-symbols-outlined text-[15px]">check</span></button>
+</div>
+<p class="mt-1.5 text-[11px] text-[#555E6D]">Si es un regalo, podrás escribir un mensaje en el siguiente paso.</p>
+</div>
+</div>
+<div class="col-span-7">
+<dl class="grid grid-cols-2 gap-x-5 text-[13px] border-b border-[#E2E6EE] pb-3 mb-3">
+<div class="flex justify-between py-1"><dt class="text-[#555E6D]">Tamaño</dt><dd class="font-headline font-semibold text-[#181C24]">40 × 50 cm</dd></div>
+<div class="flex justify-between py-1"><dt class="text-[#555E6D]">Colores</dt><dd class="font-headline font-semibold text-[#181C24]">24 · Estándar</dd></div>
+<div class="flex justify-between py-1"><dt class="text-[#555E6D]">Acabado</dt><dd class="font-headline font-semibold text-[#181C24]">En bastidor</dd></div>
+<div class="flex justify-between py-1"><dt class="text-[#555E6D]">Precio</dt><dd class="font-headline font-semibold text-[#2355D6]">Por definir</dd></div>
+</dl>
+<p class="font-headline font-bold text-[13px] text-[#181C24] mb-2">Qué incluye</p>
+<ul class="grid grid-cols-2 gap-x-4 gap-y-1.5 mb-4">
+<li class="flex items-center gap-2 text-[13px] text-[#181C24]"><span class="material-symbols-outlined text-[17px] text-[#2355D6]">image</span>Lienzo con tu foto impresa y numerada</li>
+<li class="flex items-center gap-2 text-[13px] text-[#181C24]"><span class="material-symbols-outlined text-[17px] text-[#2355D6]">palette</span>Pinturas numeradas (24 colores)</li>
+<li class="flex items-center gap-2 text-[13px] text-[#181C24]"><span class="material-symbols-outlined text-[17px] text-[#2355D6]">brush</span>Pinceles</li>
+<li class="flex items-center gap-2 text-[13px] text-[#181C24]"><span class="material-symbols-outlined text-[17px] text-[#2355D6]">menu_book</span>Guía impresa de colores</li>
+<li class="flex items-center gap-2 text-[13px] text-[#181C24]"><span class="material-symbols-outlined text-[17px] text-[#2355D6]">crop_square</span>Bastidor de madera (acabado elegido)</li>
+<li class="flex items-center gap-2 text-[13px] text-[#181C24]"><span class="material-symbols-outlined text-[17px] text-[#2355D6]">inventory_2</span>Empaque neutro, sin marcas</li>
+</ul>
+<p class="font-headline font-bold text-[13px] text-[#181C24] mb-2">Acabado del lienzo</p>
+<div class="grid grid-cols-2 gap-2.5 mb-4">
+<div class="rounded-[12px] border border-[#E2E6EE] p-2.5 flex items-center gap-2.5"><svg viewBox="0 0 120 80" class="w-[120px] h-[76px]" aria-hidden="true" fill="none">
+<ellipse cx="30" cy="40" rx="12" ry="24" fill="#FFFFFF" stroke="#555E6D" stroke-width="2"/>
+<ellipse cx="30" cy="40" rx="5" ry="11" fill="#F1F3F7" stroke="#555E6D" stroke-width="1.5"/>
+<path d="M30 16 H96 C102 16 104 20 104 26 V54 C104 60 102 64 96 64 H30" fill="#FFFFFF" stroke="#555E6D" stroke-width="2"/>
+<path d="M44 26 H92 M44 36 H92 M44 46 H92 M44 56 H84" stroke="#C9D0DC" stroke-width="2" stroke-linecap="round"/>
+</svg>
+<div><p class="font-headline font-semibold text-[12px] text-[#181C24]">Enrollado</p>
+<p class="text-[11px] leading-snug text-[#555E6D]">Llega en tubo. Lo montas tú en un bastidor o marco.</p></div>
+</div>
+<div class="rounded-[12px] border-2 border-[#2355D6] bg-[#EEF4FF] p-2.5 relative flex items-center gap-2.5">
+<span class="absolute top-2 right-2 w-4 h-4 rounded-full bg-[#2355D6] flex items-center justify-center"><span class="material-symbols-outlined text-white text-[11px]">check</span></span>
+<svg viewBox="0 0 120 80" class="w-[120px] h-[76px]" aria-hidden="true" fill="none">
+<rect x="30" y="8" width="60" height="64" rx="2" fill="#FFFFFF" stroke="#555E6D" stroke-width="2.5"/>
+<rect x="37" y="15" width="46" height="50" rx="1" fill="#F8F9FB" stroke="#C9D0DC" stroke-width="1.5"/>
+<path d="M30 8 L37 15 M90 8 L83 15 M30 72 L37 65 M90 72 L83 65" stroke="#555E6D" stroke-width="1.5"/>
+<path d="M46 30 H74 M46 40 H74 M46 50 H66" stroke="#C9D0DC" stroke-width="2" stroke-linecap="round"/>
+</svg>
+<div><p class="font-headline font-semibold text-[12px] text-[#2355D6]">En bastidor</p>
+<p class="text-[11px] leading-snug text-[#555E6D]">Ya viene montado en madera, listo para pintar y colgar.</p></div>
+</div>
+</div>
+<div class="rounded-[12px] bg-[#F8F9FB] border border-[#E2E6EE] px-3.5 py-2.5 flex items-start gap-2.5">
+<span class="material-symbols-outlined text-[18px] text-[#2355D6] mt-0.5">local_shipping</span>
+<div class="text-[12px] leading-snug text-[#555E6D]">
+<p><span class="font-semibold text-[#181C24]">Envío nacional</span> · Tiempo estimado: <span class="font-semibold text-[#181C24]">por confirmar</span></p>
+<p>El costo y la fecha de entrega se confirman por WhatsApp según tu ciudad.</p>
+</div>
+</div>
+</div>
+</div>
+<div class="px-7 pb-5">
+<div class="bg-[#FFF5DB] border-l-4 border-[#F5A623] rounded-xl px-4 py-3 flex items-start gap-3">
+<span class="material-symbols-outlined text-[18px] text-[#7A4B00] mt-0.5">info</span>
+<p class="text-[13px] leading-relaxed text-[#7A4B00]">
+<span class="font-semibold text-[#181C24]">Vista previa de referencia.</span> Nuestro aliado prepara el lienzo directamente a partir de tu foto, por lo que los tonos y zonas pueden variar ligeramente. El asistente QR no está incluido en este kit.
+</p>
+</div>
+</div>
+<div class="px-7 py-4 bg-[#F8F9FB] border-t border-[#E2E6EE] flex items-center justify-between gap-4">
+<button class="h-12 px-5 rounded-[10px] font-headline font-semibold text-sm text-[#555E6D] hover:text-[#181C24] hover:bg-[#F1F3F7] transition-colors" type="button">Volver</button>
+<button class="h-12 px-6 rounded-[10px] bg-[#2355D6] hover:bg-[#1A43B0] text-white font-headline font-semibold text-sm transition-all shadow-sm" type="button">Solicitar este kit</button>
+</div>
+</div>
+</body></html>

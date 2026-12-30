@@ -1,0 +1,31 @@
+from __future__ import annotations
+
+import io
+import os
+
+import numpy as np
+import pytest
+from fastapi.testclient import TestClient
+from PIL import Image
+
+os.environ["PUBLIC_APP_URL"] = "http://pbn.test:5173"
+
+from app.main import app
+
+
+@pytest.fixture
+def client() -> TestClient:
+    return TestClient(app)
+
+
+@pytest.fixture
+def sample_png_bytes() -> bytes:
+    rng = np.random.default_rng(7)
+    pixels = rng.integers(30, 230, size=(120, 96, 3), dtype=np.uint8)
+    pixels[:40, :] = (210, 80, 70)
+    pixels[40:80, :] = (70, 140, 210)
+    pixels[80:, :] = (90, 180, 90)
+    image = Image.fromarray(pixels, mode="RGB")
+    buf = io.BytesIO()
+    image.save(buf, format="PNG")
+    return buf.getvalue()

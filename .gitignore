@@ -19,6 +19,15 @@ dist-ssr/
 # Runtime
 backend/data/projects/*
 !backend/data/projects/.gitkeep
+backend/data/orders/*
+!backend/data/orders/.gitkeep
+
+# Entorno local
+.env
+.env.*
+!.env.example
+backend/.env
+frontend/.env
 
 # OS / editors
 .DS_Store

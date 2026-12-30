@@ -1,10 +1,17 @@
-from typing import Literal
-from pydantic import BaseModel
+from __future__ import annotations
 
-PaperFormat = Literal["A4", "Carta", "A3"]
+from typing import Literal
+from pydantic import BaseModel, model_validator
+
+from app.formats import CanvasFormat, KitFinish
+
+PaperFormat = Literal["A4", "Carta", "A3", "40x50", "60x75"]
 Orientation = Literal["auto", "portrait", "landscape"]
 DetailLevel = Literal["amplio", "medio", "fino"]
 PaletteStyle = Literal["fiel", "vibrante"]
+OrderIntention = Literal["self", "gift"]
+OrderPackaging = Literal["neutral"]
+PdfSection = Literal["template", "color_guide", "assembly"]
 
 
 class PaletteColor(BaseModel):
@@ -12,6 +19,7 @@ class PaletteColor(BaseModel):
     hex: str            # "#RRGGBB"
     rgb: list[int]      # [R, G, B]
     area_pct: float     # % del área total
+    region_count: int | None = None  # Zonas de este color; ausente en proyectos anteriores
 
 
 class RegionVector(BaseModel):
@@ -80,6 +88,14 @@ class ProjectPayload(BaseModel):
     regions: list[RegionVector]
     stats: PipelineStats
     created_at: str
+    boundary_paths: list[str] | None = None
+
+
+class PdfLayout(BaseModel):
+    sections: list[PdfSection]
+    page_count: int
+    printed_width_mm: float
+    printed_height_mm: float
 
 
 class GenerateResponse(BaseModel):
@@ -93,3 +109,47 @@ class GenerateResponse(BaseModel):
     simulated_png_b64: str
     template_png_b64: str
     analysis: ImageAnalysis | None = None
+    created_at: str | None = None
+    pdf_layout: PdfLayout | None = None
+
+
+class OrderRecipient(BaseModel):
+    name: str
+    city: str
+    address: str
+    whatsapp: str | None = None
+
+
+class OrderRecord(BaseModel):
+    order_id: str
+    created_at: str
+    name: str
+    email: str
+    whatsapp: str
+    city: str
+    address: str
+    paper_format: CanvasFormat
+    finish: KitFinish
+    orientation: Orientation
+    num_colors: int
+    crop: CropBox | None = None
+    price: str = "por definir"
+    intention: OrderIntention | None = None
+    packaging: OrderPackaging | None = None
+    gift_message: str | None = None
+    recipient: OrderRecipient | None = None
+    data_consent: bool | None = None
+    data_consent_at: str | None = None
+
+    @model_validator(mode="after")
+    def reject_bastidor_on_large_canvas(self) -> OrderRecord:
+        if self.finish == "bastidor" and self.paper_format == "60x75":
+            raise ValueError(
+                "El formato 60x75 solo se puede pedir enrollado; el bastidor no está disponible para ese tamaño."
+            )
+        return self
+
+
+class OrderResponse(BaseModel):
+    order_id: str
+    created_at: str

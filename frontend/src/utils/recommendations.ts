@@ -5,14 +5,22 @@ import type {
   PaperFormat,
   StudioParams,
 } from '../types/api'
+import { isCanvasFormat } from './studioModes'
 
 export const PAPER_MM: Record<PaperFormat, [number, number]> = {
   A4: [210, 297],
   Carta: [215.9, 279.4],
   A3: [297, 420],
+  '40x50': [400, 500],
+  '60x75': [600, 750],
 }
 
 export const FULL_IMAGE: CropBox = { x: 0, y: 0, width: 1, height: 1 }
+
+export const CANVAS_TARGET_PX: Record<'40x50' | '60x75', { width: number; height: number }> = {
+  '40x50': { width: 1890, height: 2360 },
+  '60x75': { width: 2835, height: 3543 },
+}
 
 export function paperSize(
   imageWidth: number,
@@ -27,7 +35,14 @@ export function paperSize(
   return [w, h]
 }
 
-export function printedScale(widthMm: number, heightMm: number): number {
+export function printedScale(
+  widthMm: number,
+  heightMm: number,
+  paper?: PaperFormat,
+): number {
+  if (paper && isCanvasFormat(paper)) {
+    return 1
+  }
   return Math.min((widthMm - 20) / widthMm, (heightMm - 40) / heightMm)
 }
 
@@ -68,26 +83,54 @@ export function resolutionDpi(
   crop: CropBox,
   widthMm: number,
   heightMm: number,
+  paper?: PaperFormat,
 ): number {
-  const scale = printedScale(widthMm, heightMm)
+  const scale = printedScale(widthMm, heightMm, paper)
   const dx = (dimensions.width * crop.width) / ((widthMm * scale) / 25.4)
   const dy = (dimensions.height * crop.height) / ((heightMm * scale) / 25.4)
   return Math.min(dx, dy)
 }
 
+export function canvasTargetPixels(
+  format: PaperFormat,
+  widthMm: number,
+  heightMm: number,
+): { width: number; height: number } | null {
+  if (!isCanvasFormat(format)) {
+    return null
+  }
+  const portrait = CANVAS_TARGET_PX[format]
+  if (widthMm > heightMm) {
+    return { width: portrait.height, height: portrait.width }
+  }
+  return portrait
+}
+
 export function bestSmallerPaper(
   dimensions: ImageDimensions,
   params: StudioParams,
+  candidates: PaperFormat[],
 ): PaperFormat | null {
   const current = effectiveCrop(dimensions, params)
-  const currentDpi = resolutionDpi(dimensions, current.crop, current.widthMm, current.heightMm)
+  const currentDpi = resolutionDpi(
+    dimensions,
+    current.crop,
+    current.widthMm,
+    current.heightMm,
+    params.paper_format,
+  )
   let best: PaperFormat | null = null
   let bestDpi = currentDpi
-  const candidates: PaperFormat[] = ['Carta', 'A4']
   for (const paper of candidates) {
     if (paper === params.paper_format) continue
     const next = effectiveCrop(dimensions, { ...params, paper_format: paper })
-    const dpi = resolutionDpi(dimensions, next.crop, next.widthMm, next.heightMm)
+    const dpi = resolutionDpi(
+      dimensions,
+      next.crop,
+      next.widthMm,
+      next.heightMm,
+      paper,
+    )
     if (dpi > bestDpi + 1) {
       best = paper
       bestDpi = dpi
@@ -103,10 +146,11 @@ export function adjustCropForResolution(
   current: CropBox,
   widthMm: number,
   heightMm: number,
+  paper?: PaperFormat,
 ): CropBox {
-  const dpi = resolutionDpi(dimensions, suggested, widthMm, heightMm)
+  const dpi = resolutionDpi(dimensions, suggested, widthMm, heightMm, paper)
   if (dpi >= 120) return suggested
-  const currentDpi = resolutionDpi(dimensions, current, widthMm, heightMm)
+  const currentDpi = resolutionDpi(dimensions, current, widthMm, heightMm, paper)
   const target = Math.min(125, currentDpi)
   if (target <= dpi) return suggested
 

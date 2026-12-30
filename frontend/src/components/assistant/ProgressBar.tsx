@@ -1,6 +1,14 @@
+import { formatNumber } from '../../utils/format'
+import { Icon } from '../Icon'
+import type { ColorProgress } from './ColorDock'
+
 type ProgressBarProps = {
   paintedCount: number
   totalCount: number
+  completedColors: number
+  totalColors: number
+  activeColor: number | null
+  activeProgress: ColorProgress | null
 }
 
 function formatProgressPercent(paintedCount: number, totalCount: number): string {
@@ -17,13 +25,13 @@ function formatProgressPercent(paintedCount: number, totalCount: number): string
     if (oneDecimal <= 0) {
       return '<1 %'
     }
-    return `${oneDecimal.toLocaleString('es-ES', {
+    return `${oneDecimal.toLocaleString('es-CO', {
       minimumFractionDigits: 1,
       maximumFractionDigits: 1,
     })} %`
   }
 
-  return `${Math.min(99, Math.round(pct)).toLocaleString('es-ES')} %`
+  return `${Math.min(99, Math.round(pct)).toLocaleString('es-CO')} %`
 }
 
 function progressBarWidth(paintedCount: number, totalCount: number): string {
@@ -37,30 +45,53 @@ function progressBarWidth(paintedCount: number, totalCount: number): string {
   return `${pct}%`
 }
 
-export function ProgressBar({ paintedCount, totalCount }: ProgressBarProps) {
+export function ProgressBar({
+  paintedCount,
+  totalCount,
+  completedColors,
+  totalColors,
+  activeColor,
+  activeProgress,
+}: ProgressBarProps) {
   const percentLabel = formatProgressPercent(paintedCount, totalCount)
   const ratio = totalCount > 0 ? paintedCount / totalCount : 0
   const ariaValue = Math.round(ratio * 1000) / 10
 
   return (
-    <div
+    <section
       className="progress-block"
-      title={`${paintedCount} de ${totalCount} regiones pintadas`}
+      aria-label="Avance de tu cuadro"
+      title={`${paintedCount} de ${totalCount} zonas pintadas`}
     >
       <div
-        className="progress-track"
+        className={`progress-track${paintedCount <= 0 ? ' is-empty' : ''}`}
         role="progressbar"
         aria-valuemin={0}
         aria-valuemax={100}
         aria-valuenow={ariaValue}
-        aria-label="Porcentaje de regiones pintadas"
+        aria-valuetext={`${percentLabel} pintado`}
+        aria-label="Porcentaje de zonas pintadas"
       >
         <div
           className="progress-fill"
           style={{ width: progressBarWidth(paintedCount, totalCount) }}
         />
       </div>
-      <span className="progress-value mono">{percentLabel.replace(' ', '')}</span>
-    </div>
+      <div className="progress-meta tabular">
+        <span>
+          <strong>{percentLabel}</strong> pintado · {completedColors} de {totalColors} colores
+        </span>
+        {activeColor !== null && activeProgress ? (
+          <strong className="progress-color">
+            Color {activeColor}: {formatNumber(activeProgress.painted)} de{' '}
+            {formatNumber(activeProgress.total)} {activeProgress.total === 1 ? 'zona' : 'zonas'}
+          </strong>
+        ) : null}
+      </div>
+      <p className="progress-storage">
+        <Icon name="device" size={13} />
+        Tu avance se guarda solo en este dispositivo.
+      </p>
+    </section>
   )
 }

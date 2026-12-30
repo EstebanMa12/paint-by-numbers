@@ -1,4 +1,6 @@
-export type PaperFormat = 'A4' | 'Carta' | 'A3'
+export type PaperFormat = 'A4' | 'Carta' | 'A3' | '40x50' | '60x75'
+export type CanvasFormat = '40x50' | '60x75'
+export type KitFinish = 'enrollado' | 'bastidor'
 export type Orientation = 'auto' | 'portrait' | 'landscape'
 export type DetailLevel = 'amplio' | 'medio' | 'fino'
 export type PaletteStyle = 'fiel' | 'vibrante'
@@ -8,6 +10,7 @@ export type PaletteColor = {
   hex: string
   rgb: [number, number, number]
   area_pct: number
+  region_count?: number | null
 }
 
 export type RegionVector = {
@@ -71,6 +74,15 @@ export type PreviewResponse = {
   analysis?: ImageAnalysis | null
 }
 
+export type PdfSection = 'template' | 'color_guide' | 'assembly'
+
+export type PdfLayout = {
+  sections: PdfSection[]
+  page_count: number
+  printed_width_mm: number
+  printed_height_mm: number
+}
+
 export type GenerateResponse = {
   project_id: string
   assistant_path: string
@@ -82,6 +94,8 @@ export type GenerateResponse = {
   simulated_png_b64: string
   template_png_b64: string
   analysis?: ImageAnalysis | null
+  created_at?: string | null
+  pdf_layout?: PdfLayout | null
 }
 
 export type ProjectPayload = {
@@ -93,6 +107,7 @@ export type ProjectPayload = {
   regions: RegionVector[]
   stats: PipelineStats
   created_at: string
+  boundary_paths?: string[] | null
 }
 
 export type StudioParams = {
@@ -103,6 +118,39 @@ export type StudioParams = {
   palette_style: PaletteStyle
   enhance_faces: boolean
   crop: CropBox | null
+}
+
+export type OrderResponse = {
+  order_id: string
+  created_at: string
+}
+
+export type OrderIntention = 'self' | 'gift'
+export type OrderPackaging = 'neutral'
+
+export type OrderRecipient = {
+  name: string
+  city: string
+  address: string
+  whatsapp?: string | null
+}
+
+export type KitOrderInput = {
+  name: string
+  email: string
+  whatsapp: string
+  city: string
+  address: string
+  paper_format: CanvasFormat
+  finish: KitFinish
+  orientation: Orientation
+  num_colors: number
+  crop: CropBox | null
+  intention?: OrderIntention
+  packaging?: OrderPackaging
+  gift_message?: string
+  recipient?: OrderRecipient
+  data_consent?: boolean
 }
 
 export type ApiError = {
@@ -121,7 +169,7 @@ export const DEFAULT_STUDIO_PARAMS: StudioParams = {
 }
 
 export const NUM_COLORS_MIN = 6
-export const NUM_COLORS_MAX = 36
+export const NUM_COLORS_MAX = 48
 
 export function clampNumColors(value: number): number {
   return Math.min(NUM_COLORS_MAX, Math.max(NUM_COLORS_MIN, Math.round(value)))

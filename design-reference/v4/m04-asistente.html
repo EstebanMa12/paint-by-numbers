@@ -1,0 +1,343 @@
+<!DOCTYPE html>
+
+<html lang="es"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" name="viewport"/>
+<title>v4 · Asistente de pintura — Paint by Numbers</title>
+<link href="https://fonts.googleapis.com" rel="preconnect"/>
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400..700;1,9..40,400..700&amp;family=Plus+Jakarta+Sans:wght@500;600;700;800&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script id="tailwind-config">
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          colors: {
+            "primary": "#2355D6",
+            "background-light": "#f6f6f8",
+            "background-dark": "#121620",
+          },
+          fontFamily: {
+            "display": ["Public Sans"]
+          },
+          borderRadius: {"DEFAULT": "0.5rem", "lg": "1rem", "xl": "1.5rem", "full": "9999px"},
+        },
+      },
+    }
+  </script>
+<style>
+    :root {
+      --color-primary: #2355D6;
+      --color-primary-hover: #1A43B0;
+      --color-accent: #F5A623;
+      --color-accent-soft: #FFF5DB;
+      --color-accent-ink: #7A4B00;
+      --color-bg: #F8F9FB;
+      --color-surface: #FFFFFF;
+      --color-surface-subtle: #F1F3F7;
+      --color-text: #181C24;
+      --color-text-muted: #555E6D;
+      --color-border: #E2E6EE;
+    }
+
+    * {
+      -webkit-tap-highlight-color: transparent;
+      box-sizing: border-box;
+    }
+
+    body {
+      font-family: 'DM Sans', sans-serif;
+      background-color: var(--color-bg);
+      color: var(--color-text);
+      margin: 0;
+      padding: 0;
+      overflow: hidden;
+    }
+
+    h1, h2, h3, .font-heading {
+      font-family: 'Plus Jakarta Sans', sans-serif;
+    }
+
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+
+    .canvas-transition {
+      transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+  </style>
+</head>
+<body class="bg-background-light flex justify-center items-center min-h-screen">
+<!-- Mobile App Shell (390x844) -->
+<div class="relative w-full max-w-[390px] h-[844px] max-h-screen bg-[#F8F9FB] flex flex-col overflow-hidden shadow-2xl sm:rounded-[28px] sm:border sm:border-[#E2E6EE]">
+<!-- 1. Compact Top Bar -->
+<header class="shrink-0 bg-[#FFFFFF] border-b border-[#E2E6EE] px-3 pt-2.5 pb-2.5 z-20">
+<!-- Top Row -->
+<div class="flex items-center justify-between gap-2">
+<div class="flex items-center gap-1.5 min-w-0">
+<button aria-label="Volver" class="w-11 h-11 shrink-0 rounded-[10px] flex items-center justify-center text-[#181C24] hover:bg-[#F1F3F7] active:scale-95 transition-all" onclick="window.history.back()" type="button">
+<span class="material-symbols-outlined text-[22px]">arrow_back</span>
+</button>
+<h1 class="font-heading font-bold text-[16px] leading-tight text-[#181C24] truncate">Tu cuadro</h1>
+</div>
+<div class="flex items-center gap-1.5 shrink-0">
+<button aria-label="Alto contraste" aria-pressed="false" class="w-11 h-11 rounded-full border border-[#E2E6EE] bg-white text-[#181C24] flex items-center justify-center" type="button" title="Alto contraste"><span class="material-symbols-outlined text-[20px]">contrast</span></button>
+<button class="h-11 shrink-0 px-3.5 rounded-full bg-primary hover:bg-[#1A43B0] text-white font-heading font-semibold text-[13px] flex items-center gap-1.5 shadow-sm active:scale-95 transition-all" id="toggleProgressBtn" type="button">
+<span class="material-symbols-outlined text-[18px]" style="font-variation-settings: 'FILL' 1;">check_circle</span>
+<span>Marcar avance</span>
+</button>
+</div>
+</div>
+<!-- Second Slim Row: Progress Bar -->
+<div class="mt-2 px-1">
+<div class="w-full h-2 bg-[#E2E6EE] rounded-full overflow-hidden">
+<div class="h-full bg-primary rounded-full transition-all duration-300" id="progressBarFill" style="width: 18%;"></div>
+</div>
+<div class="mt-1.5 flex items-center justify-between">
+<p class="text-[12px] font-medium text-[#555E6D]" id="progressText">
+            18% pintado · 4 de 24 colores
+          </p>
+<span class="text-[12px] font-heading font-semibold text-[#181C24]" id="modeBadge">Color 5: 3 de 12 zonas</span>
+</div>
+<p class="mt-1.5 px-1 flex items-center gap-1 text-[11px] text-[#555E6D]"><span class="material-symbols-outlined text-[14px] text-[#16803C]">cloud_done</span>Tu avance se guarda en este enlace: sigue en otro celular.</p>
+</div>
+</header>
+<!-- 2. Main Full-Height Canvas Area (~68-70% of screen) -->
+<main class="relative flex-1 bg-[#F8F9FB] flex items-center justify-center overflow-hidden p-3">
+<div class="absolute top-3 left-3 z-20 flex flex-col items-start gap-1.5 pointer-events-none">
+<span class="inline-flex items-center gap-1.5 h-8 px-3 rounded-full bg-[#181C24] text-white text-[12px] font-medium shadow-md"><span class="material-symbols-outlined text-[15px] text-[#7BE0A0]">check_circle</span>Avance guardado</span>
+<span class="inline-flex items-center gap-1.5 h-8 px-3 rounded-full bg-white border border-[#B45309]/40 text-[#B45309] text-[12px] font-semibold shadow-md"><span class="material-symbols-outlined text-[15px]">cloud_off</span>Sin conexión · se guardará luego</span>
+</div>
+
+<div class="w-full h-full bg-[#FFFFFF] rounded-[12px] border border-[#E2E6EE] shadow-[0_8px_24px_rgba(24,28,36,0.06)] flex items-center justify-center overflow-hidden relative">
+<div class="w-full h-full flex items-center justify-center canvas-transition origin-center" id="canvasWrapper">
+<img alt="Plantilla numerada de Paint by Numbers" class="w-full h-full object-contain p-2 bg-white" src="https://lh3.googleusercontent.com/aida-public/AB6AXuCtRYCCYhm_sBV6SwlkJSZMzxAsEcHvSnJT5BNHs-53fh8LX3iY0QDqV9XZ9mpngVNr9bdKzROi_D1YJqOZiam8SlXDhGDQpY243pOAwrXFwWX-cyDq5uJl91c_JOQ_3sQmJ5vAMdWx7-MaU3yjr8FFy1vCahjtrc2_LziIrRfptgcYSsZ9LKl7wwGoQUDhD1dtk9MijpYCklOCKlHBGXV6SN54KoS4wBZcEqirMyXwVpl16VnHMtD6VHDBFCw4"/>
+</div>
+<!-- Subtle Floating Zoom Controls (Bottom-Right) -->
+<div class="absolute bottom-3 right-3 flex flex-col gap-2 z-10">
+<button aria-label="Acercar" class="w-11 h-11 rounded-full bg-[#FFFFFF] border border-[#E2E6EE] text-[#181C24] shadow-md flex items-center justify-center hover:bg-[#F1F3F7] active:scale-95 transition-all" id="zoomInBtn" type="button">
+<span class="material-symbols-outlined text-[20px]">add</span>
+</button>
+<button aria-label="Alejar" class="w-11 h-11 rounded-full bg-[#FFFFFF] border border-[#E2E6EE] text-[#181C24] shadow-md flex items-center justify-center hover:bg-[#F1F3F7] active:scale-95 transition-all" id="zoomOutBtn" type="button">
+<span class="material-symbols-outlined text-[20px]">remove</span>
+</button>
+<button aria-label="Ajustar" class="w-11 h-11 rounded-full bg-[#FFFFFF] border border-[#E2E6EE] text-[#181C24] shadow-md flex items-center justify-center hover:bg-[#F1F3F7] active:scale-95 transition-all font-heading font-semibold text-[11px]" id="zoomResetBtn" type="button">
+            Ajustar
+          </button>
+</div>
+</div>
+</main>
+<!-- 3. Compact Bottom Palette Dock -->
+<section class="shrink-0 bg-[#FFFFFF] border-t border-[#E2E6EE] px-3.5 pt-2.5 pb-4 z-20">
+<div class="flex items-center gap-1.5 mb-2" role="group" aria-label="Filtrar colores">
+<button class="h-11 px-3.5 rounded-full bg-[#2355D6] text-white text-[13px] font-heading font-semibold" type="button" aria-pressed="true">Todos</button>
+<button class="h-11 px-3.5 rounded-full bg-white border border-[#E2E6EE] text-[#181C24] text-[13px] font-heading font-semibold" type="button" aria-pressed="false">Pendientes</button>
+<button class="h-11 px-3.5 rounded-full bg-white border border-[#E2E6EE] text-[#181C24] text-[13px] font-heading font-semibold" type="button" aria-pressed="false">Completados</button>
+</div>
+<!-- Helper Row -->
+<div class="flex items-center justify-between gap-2 mb-2.5">
+<p class="text-[13px] text-[#555E6D] leading-snug" id="helperText">
+<span class="font-heading font-bold text-[#181C24]">Color 5 seleccionado</span> · Toca una zona para pintarla
+        </p>
+<button class="h-11 shrink-0 px-2 text-primary hover:text-[#1A43B0] font-heading font-bold text-[13px] flex items-center gap-0.5 active:scale-95 transition-all" id="openAllColorsBtn" type="button">
+<span>Ver todos (24)</span>
+</button>
+</div>
+<!-- Horizontal Scrollable Swatches with Right-Edge Fade -->
+<div class="relative">
+<div class="flex items-center gap-2.5 overflow-x-auto no-scrollbar pr-10 py-1" id="swatchRow">
+<button class="relative w-11 h-11 shrink-0 rounded-[11px] border-2 border-[#16803C] font-heading font-bold text-[14px] flex items-center justify-center" style="background:#F7EDE2;color:#181C24;" type="button" aria-label="Color 1, completado">1<span class="absolute -top-1 -right-1 w-[18px] h-[18px] rounded-full bg-[#16803C] border-2 border-white flex items-center justify-center"><span class="material-symbols-outlined text-white text-[11px]">check</span></span></button>
+<button class="relative w-11 h-11 shrink-0 rounded-[11px] border-2 border-[#16803C] font-heading font-bold text-[14px] flex items-center justify-center" style="background:#E6C7A8;color:#181C24;" type="button" aria-label="Color 2, completado">2<span class="absolute -top-1 -right-1 w-[18px] h-[18px] rounded-full bg-[#16803C] border-2 border-white flex items-center justify-center"><span class="material-symbols-outlined text-white text-[11px]">check</span></span></button>
+<button class="relative w-11 h-11 shrink-0 rounded-[11px] border-2 border-[#16803C] font-heading font-bold text-[14px] flex items-center justify-center" style="background:#C8956E;color:#FFFFFF;" type="button" aria-label="Color 3, completado">3<span class="absolute -top-1 -right-1 w-[18px] h-[18px] rounded-full bg-[#16803C] border-2 border-white flex items-center justify-center"><span class="material-symbols-outlined text-white text-[11px]">check</span></span></button>
+<button class="relative w-11 h-11 shrink-0 rounded-[11px] border border-[#C9D0DC] font-heading font-bold text-[14px] flex items-center justify-center" style="background:#8D5B4C;color:#FFFFFF;" type="button" aria-label="Color 4">4</button>
+<button class="relative w-11 h-11 shrink-0 rounded-[11px] border-[2.5px] border-[#2355D6] ring-2 ring-[#2355D6]/25 ring-offset-1 font-heading font-bold text-[14px] flex items-center justify-center" style="background:#2355D6;color:#FFFFFF;" type="button" aria-label="Color 5, seleccionado">5</button>
+<button class="relative w-11 h-11 shrink-0 rounded-[11px] border border-[#C9D0DC] font-heading font-bold text-[14px] flex items-center justify-center" style="background:#5C7EA3;color:#FFFFFF;" type="button" aria-label="Color 6">6</button>
+<button class="relative w-11 h-11 shrink-0 rounded-[11px] border border-[#C9D0DC] font-heading font-bold text-[14px] flex items-center justify-center" style="background:#D4A373;color:#181C24;" type="button" aria-label="Color 7">7</button>
+<button class="relative w-11 h-11 shrink-0 rounded-[11px] border border-[#C9D0DC] font-heading font-bold text-[14px] flex items-center justify-center" style="background:#F5A623;color:#181C24;" type="button" aria-label="Color 8">8</button>
+</div>
+<!-- Right-edge white gradient fade + subtle chevron -->
+<div class="pointer-events-none absolute top-0 right-0 h-full w-12 bg-gradient-to-l from-[#FFFFFF] via-[#FFFFFF]/85 to-transparent flex items-center justify-end pr-0.5">
+<span class="material-symbols-outlined text-[#555E6D] text-[20px]">chevron_right</span>
+</div>
+</div>
+</section>
+<!-- Modal: Ver todos (24) -->
+<div class="hidden absolute inset-0 bg-[#181C24]/40 backdrop-blur-[2px] z-30 flex items-end justify-center" id="allColorsModal">
+<div class="w-full bg-[#FFFFFF] rounded-t-[20px] border-t border-[#E2E6EE] p-4 pb-6 max-h-[75%] flex flex-col shadow-2xl">
+<div class="flex items-center justify-between mb-3">
+<div>
+<h2 class="font-heading font-bold text-[16px] text-[#181C24]">Todos los colores (24)</h2>
+<p class="text-[12px] text-[#555E6D]">Elige un color para resaltarlo en tu cuadro</p>
+</div>
+<button aria-label="Cerrar" class="w-11 h-11 rounded-full bg-[#F1F3F7] text-[#181C24] flex items-center justify-center active:scale-95 transition-all" id="closeModalBtn" type="button">
+<span class="material-symbols-outlined text-[20px]">close</span>
+</button>
+</div>
+<div class="grid grid-cols-4 gap-2.5 overflow-y-auto py-1" id="allColorsGrid">
+<!-- 24 colors injected by JS -->
+</div>
+</div>
+</div>
+</div>
+<script>
+    const studioColors = [
+      { id: 1, hex: "#F7EDE2", darkText: true },
+      { id: 2, hex: "#E6C7A8", darkText: true },
+      { id: 3, hex: "#C8956E", darkText: false },
+      { id: 4, hex: "#8D5B4C", darkText: false },
+      { id: 5, hex: "#2355D6", darkText: false },
+      { id: 6, hex: "#5C7EA3", darkText: false },
+      { id: 7, hex: "#D4A373", darkText: true },
+      { id: 8, hex: "#F5A623", darkText: true },
+      { id: 9, hex: "#3D405B", darkText: false },
+      { id: 10, hex: "#81B29A", darkText: true },
+      { id: 11, hex: "#E07A5F", darkText: false },
+      { id: 12, hex: "#F2CC8F", darkText: true },
+      { id: 13, hex: "#4A5759", darkText: false },
+      { id: 14, hex: "#B0C4B1", darkText: true },
+      { id: 15, hex: "#DEDBD2", darkText: true },
+      { id: 16, hex: "#EDAFB8", darkText: true },
+      { id: 17, hex: "#6B705C", darkText: false },
+      { id: 18, hex: "#A5A58D", darkText: true },
+      { id: 19, hex: "#CB997E", darkText: false },
+      { id: 20, hex: "#DDBEA9", darkText: true },
+      { id: 21, hex: "#2B2D42", darkText: false },
+      { id: 22, hex: "#8D99AE", darkText: false },
+      { id: 23, hex: "#EDF2F4", darkText: true },
+      { id: 24, hex: "#4F6D7A", darkText: false }
+    ];
+
+    let selectedColorId = 5;
+    let markProgressActive = true;
+    let completedColors = new Set();
+    let zoomLevel = 1;
+
+    const swatchRow = document.getElementById("swatchRow");
+    const helperText = document.getElementById("helperText");
+    const progressBarFill = document.getElementById("progressBarFill");
+    const progressText = document.getElementById("progressText");
+    const toggleProgressBtn = document.getElementById("toggleProgressBtn");
+    const modeBadge = document.getElementById("modeBadge");
+    const canvasWrapper = document.getElementById("canvasWrapper");
+    const allColorsModal = document.getElementById("allColorsModal");
+    const allColorsGrid = document.getElementById("allColorsGrid");
+
+    function renderSwatches() {
+      if (swatchRow.children.length) return;
+      swatchRow.innerHTML = "";
+      studioColors.slice(0, 10).forEach((c) => {
+        const isActive = c.id === selectedColorId;
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.ariaLabel = `Color ${c.id}`;
+        btn.className = `w-11 h-11 shrink-0 rounded-[11px] font-heading font-bold text-[14px] flex items-center justify-center transition-all active:scale-95 ${
+          isActive
+            ? "ring-[3px] ring-[#2355D6] ring-offset-2 ring-offset-[#FFFFFF] shadow-sm"
+            : "border border-[#E2E6EE]"
+        }`;
+        btn.style.backgroundColor = c.hex;
+        btn.style.color = c.darkText ? "#181C24" : "#FFFFFF";
+        btn.textContent = c.id;
+        btn.onclick = () => selectColor(c.id);
+        swatchRow.appendChild(btn);
+      });
+    }
+
+    function renderAllColorsGrid() {
+      allColorsGrid.innerHTML = "";
+      studioColors.forEach((c) => {
+        const isActive = c.id === selectedColorId;
+        const isDone = completedColors.has(c.id);
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = `h-12 rounded-[12px] px-3 flex items-center justify-between font-heading font-bold text-[14px] transition-all active:scale-95 ${
+          isActive
+            ? "ring-2 ring-[#2355D6] ring-offset-2"
+            : "border border-[#E2E6EE]"
+        }`;
+        btn.style.backgroundColor = c.hex;
+        btn.style.color = c.darkText ? "#181C24" : "#FFFFFF";
+        btn.innerHTML = `<span>${c.id}</span>${
+          isDone
+            ? '<span class="material-symbols-outlined text-[18px]" style="font-variation-settings: \'FILL\' 1;">check_circle</span>'
+            : ""
+        }`;
+        btn.onclick = () => {
+          selectColor(c.id);
+          allColorsModal.classList.add("hidden");
+        };
+        allColorsGrid.appendChild(btn);
+      });
+    }
+
+    function selectColor(id) {
+      selectedColorId = id;
+      helperText.innerHTML = `<span class="font-heading font-bold text-[#181C24]">Color ${id} seleccionado</span> · Toca una zona para pintarla`;
+      renderSwatches();
+    }
+
+    function updateProgressUI() {
+      const count = completedColors.size;
+      const pct = Math.round((count / 24) * 100);
+      progressBarFill.style.width = '18%';
+      progressText.textContent = `18% pintado · 4 de 24 colores`;
+    }
+
+    toggleProgressBtn.addEventListener("click", () => {
+      markProgressActive = !markProgressActive;
+      if (markProgressActive) {
+        toggleProgressBtn.className =
+          "h-11 shrink-0 px-3.5 rounded-full bg-primary hover:bg-[#1A43B0] text-white font-heading font-semibold text-[13px] flex items-center gap-1.5 shadow-sm active:scale-95 transition-all";
+        modeBadge.textContent = "Modo guía";
+        modeBadge.className =
+          "text-[11px] font-heading font-semibold px-2 py-0.5 rounded-full bg-[#FFF5DB] text-[#7A4B00]";
+      } else {
+        toggleProgressBtn.className =
+          "h-11 shrink-0 px-3.5 rounded-full bg-[#F1F3F7] hover:bg-[#E2E6EE] text-[#181C24] font-heading font-semibold text-[13px] flex items-center gap-1.5 active:scale-95 transition-all";
+        modeBadge.textContent = "Solo vista";
+        modeBadge.className =
+          "text-[11px] font-heading font-semibold px-2 py-0.5 rounded-full bg-[#F1F3F7] text-[#555E6D]";
+      }
+    });
+
+    document.getElementById("zoomInBtn").addEventListener("click", () => {
+      zoomLevel = Math.min(2.2, +(zoomLevel + 0.25).toFixed(2));
+      canvasWrapper.style.transform = `scale(${zoomLevel})`;
+    });
+
+    document.getElementById("zoomOutBtn").addEventListener("click", () => {
+      zoomLevel = Math.max(0.8, +(zoomLevel - 0.25).toFixed(2));
+      canvasWrapper.style.transform = `scale(${zoomLevel})`;
+    });
+
+    document.getElementById("zoomResetBtn").addEventListener("click", () => {
+      zoomLevel = 1;
+      canvasWrapper.style.transform = "scale(1)";
+    });
+
+    document.getElementById("openAllColorsBtn").addEventListener("click", () => {
+      renderAllColorsGrid();
+      allColorsModal.classList.remove("hidden");
+    });
+
+    document.getElementById("closeModalBtn").addEventListener("click", () => {
+      allColorsModal.classList.add("hidden");
+    });
+
+    allColorsModal.addEventListener("click", (e) => {
+      if (e.target === allColorsModal) {
+        allColorsModal.classList.add("hidden");
+      }
+    });
+
+    renderSwatches();
+    updateProgressUI();
+  </script>
+</body></html>

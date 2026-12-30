@@ -1,0 +1,81 @@
+/* Tema por defecto. Los colores de marca también viven en backend/app/theme.py. */
+:root {
+  --color-primary: #2355D6;
+  --color-primary-hover: #1A43B0;
+  --color-primary-soft: #EEF4FF;
+  --color-on-primary: #FFFFFF;
+
+  /* Solo para fondos y adornos: no alcanza contraste AA como texto. */
+  --color-accent: #F5A623;
+  --color-accent-soft: #FFF5DB;
+  --color-accent-ink: #7A4B00;
+
+  --color-bg: #F8F9FB;
+  --color-surface: #FFFFFF;
+  --color-surface-subtle: #F1F3F7;
+  --color-border: #E2E6EE;
+  --color-border-strong: #C9D0DC;
+  --color-text: #181C24;
+  --color-text-muted: #555E6D;
+
+  --color-success: #16803C;
+  --color-success-soft: #F0F9F3;
+  --color-warning: #B45309;
+  --color-warning-soft: #FFF8EB;
+  --color-danger: #DC2626;
+  --color-danger-soft: #FFF6F6;
+  --color-danger-border: #F5C2C2;
+
+  /* Lienzo de la obra: se mantiene claro aunque cambie la interfaz. */
+  --color-canvas: #FFFFFF;
+  --color-canvas-line: #9AA6BA;
+  --color-canvas-ink: #333A47;
+  --color-canvas-ink-dark: #181C24;
+  --color-canvas-ink-light: #FFFFFF;
+  --color-canvas-fallback: #C8BFB2;
+
+  --radius: 12px;
+
+  --font-heading: "Plus Jakarta Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-body: "DM Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+/* Valores derivados: se recalculan en cada tema alternativo. */
+:root,
+[data-theme] {
+  --color-surface-glass: color-mix(in srgb, var(--color-surface) 90%, transparent);
+  --color-overlay: color-mix(in srgb, var(--color-text) 28%, transparent);
+  --color-shade: color-mix(in srgb, var(--color-text) 8%, transparent);
+  --color-swatch-border: color-mix(in srgb, var(--color-text) 12%, transparent);
+  --color-primary-line: color-mix(in srgb, var(--color-primary) 70%, transparent);
+  --color-canvas-veil: color-mix(in srgb, var(--color-canvas) 8%, transparent);
+
+  --radius-xs: calc(var(--radius) / 3);
+  --radius-sm: calc(var(--radius) * 2 / 3);
+  --radius-lg: calc(var(--radius) * 4 / 3);
+  --radius-full: 999px;
+
+  --shadow-color: var(--color-text);
+  --shadow-sm: 0 1px 2px color-mix(in srgb, var(--shadow-color) 6%, transparent);
+  --shadow: 0 8px 24px -4px color-mix(in srgb, var(--shadow-color) 10%, transparent),
+    0 2px 6px -1px color-mix(in srgb, var(--shadow-color) 5%, transparent);
+  --shadow-lg: 0 20px 45px -12px color-mix(in srgb, var(--shadow-color) 14%, transparent),
+    0 4px 14px -4px color-mix(in srgb, var(--shadow-color) 6%, transparent);
+  --shadow-up: 0 -4px 16px color-mix(in srgb, var(--shadow-color) 5%, transparent);
+  --shadow-line: 0 0 6px color-mix(in srgb, var(--shadow-color) 40%, transparent);
+  --shadow-focus: 0 0 0 4px color-mix(in srgb, var(--color-primary) 28%, transparent);
+}
+
+/* Ejemplo de tema alternativo: <html data-theme="bosque">. */
+[data-theme="bosque"] {
+  --color-primary: #1F6B4A;
+  --color-primary-hover: #17543A;
+  --color-primary-soft: #EAF5EF;
+  --color-accent: #E8A33D;
+  --color-accent-soft: #FDF3E1;
+  --color-accent-ink: #6E4408;
+  --color-bg: #F7F9F7;
+  --color-surface-subtle: #EEF2EF;
+  --color-border: #DFE6E1;
+  --color-border-strong: #C5D0C8;
+}

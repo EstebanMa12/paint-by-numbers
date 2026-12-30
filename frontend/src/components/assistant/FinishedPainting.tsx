@@ -1,8 +1,12 @@
 import { useState } from 'react'
+import { themeColor } from '../../theme/themeColor'
 import type { ProjectPayload } from '../../types/api'
+import { formatZones } from '../../utils/format'
+import { Icon } from '../Icon'
 
 type FinishedPaintingProps = {
   project: ProjectPayload
+  debug: boolean
   onEdit: () => void
 }
 
@@ -15,16 +19,17 @@ async function downloadPainting(project: ProjectPayload): Promise<void> {
   if (!ctx) {
     throw new Error('No se pudo crear la imagen.')
   }
-  ctx.fillStyle = '#ffffff'
+  ctx.fillStyle = themeColor('canvas')
   ctx.fillRect(0, 0, canvas.width, canvas.height)
   ctx.scale(canvas.width / project.width_mm, canvas.height / project.height_mm)
   ctx.lineJoin = 'round'
   ctx.lineWidth = 0.22
 
   const colors = new Map(project.palette.map((color) => [color.index, color.hex]))
+  const fallback = themeColor('canvas-fallback')
   for (const region of project.regions) {
     if (!region.path.trim()) continue
-    const color = colors.get(region.color_index) ?? '#c8bfb2'
+    const color = colors.get(region.color_index) ?? fallback
     const path = new Path2D(region.path)
     ctx.fillStyle = color
     ctx.strokeStyle = color
@@ -48,7 +53,7 @@ async function downloadPainting(project: ProjectPayload): Promise<void> {
   window.setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 
-export function FinishedPainting({ project, onEdit }: FinishedPaintingProps) {
+export function FinishedPainting({ project, debug, onEdit }: FinishedPaintingProps) {
   const [downloading, setDownloading] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -66,24 +71,28 @@ export function FinishedPainting({ project, onEdit }: FinishedPaintingProps) {
 
   return (
     <aside className="finished-panel" aria-label="Pintura terminada">
-      <div className="finished-heading">
-        <h2>Pintura</h2>
-        <span className="mono">100 %</span>
-      </div>
       <div className="finished-copy" role="status">
-        <span className="finished-kicker">Terminada</span>
-        <h3>¡Terminaste tu pintura!</h3>
-        <p>
-          Completaste las {project.regions.length.toLocaleString('es-ES')} regiones con{' '}
-          {project.palette.length} colores.
-        </p>
+        <span className="finished-badge" aria-hidden="true">
+          <Icon name="check" size={18} />
+        </span>
+        <div>
+          <span className="finished-kicker">Terminada · 100 %</span>
+          <h2>¡Terminaste tu pintura!</h2>
+          <p>
+            Completaste las {formatZones(project.regions.length)} con {project.palette.length} colores.
+          </p>
+        </div>
       </div>
       <div className="finished-palette" aria-hidden="true">
         {project.palette.map((color) => (
           <span
             key={color.index}
             style={{ background: color.hex }}
-            title={`#${color.index} · ${color.hex.toUpperCase()}`}
+            title={
+              debug
+                ? `#${color.index} · ${color.hex.toUpperCase()}`
+                : `Color ${color.index}`
+            }
           />
         ))}
       </div>
@@ -94,6 +103,7 @@ export function FinishedPainting({ project, onEdit }: FinishedPaintingProps) {
           onClick={() => void handleDownload()}
           disabled={downloading}
         >
+          <Icon name="download" size={16} />
           {downloading ? 'Descargando…' : 'Descargar imagen'}
         </button>
         <button type="button" className="btn" onClick={onEdit}>

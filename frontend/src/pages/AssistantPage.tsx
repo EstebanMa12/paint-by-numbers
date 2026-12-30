@@ -1,16 +1,26 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { ApiRequestError, getErrorDetail, getProject, isAbortError } from '../api/client'
+import {
+  ApiRequestError,
+  getErrorDetail,
+  getProject,
+  isAbortError,
+  isConnectionError,
+} from '../api/client'
 import { Icon } from '../components/Icon'
-import { formatMm } from '../utils/format'
+import { formatMm, formatPaperLabel } from '../utils/format'
 import { ColorDock, type ColorProgress } from '../components/assistant/ColorDock'
 import { FinishedPainting } from '../components/assistant/FinishedPainting'
 import { PaintCanvas } from '../components/assistant/PaintCanvas'
 import { ProgressBar } from '../components/assistant/ProgressBar'
 import { ZoomControls } from '../components/assistant/ZoomControls'
+import { completedColors } from '../components/palette/paletteModel'
+import { useDebugMode } from '../hooks/useDebugMode'
+import { useOnline } from '../hooks/useOnline'
 import { usePaintProgress } from '../hooks/usePaintProgress'
 import { useSvgViewport } from '../hooks/useSvgViewport'
 import type { ProjectPayload } from '../types/api'
+import { formatDetailScale, typicalLabelMm } from '../utils/labelMetrics'
 import '../styles/assistant.css'
 
 type LoadStatus = 'loading' | 'ready' | 'not-found' | 'error'
@@ -40,9 +50,15 @@ export function AssistantPage() {
   const [project, setProject] = useState<ProjectPayload | null>(null)
   const [loadStatus, setLoadStatus] = useState<LoadStatus>(id ? 'loading' : 'not-found')
   const [errorDetail, setErrorDetail] = useState(id ? '' : 'Proyecto no encontrado.')
+  const [loadCanRetry, setLoadCanRetry] = useState(false)
+  const [loadAttempt, setLoadAttempt] = useState(0)
   const [selectedColor, setSelectedColor] = useState<number | null>(null)
   const [paintMode, setPaintMode] = useState(false)
   const [editingFinished, setEditingFinished] = useState(false)
+  const [highContrast, setHighContrast] = useState(false)
+  const [savedNotice, setSavedNotice] = useState(false)
+  const noticeTimer = useRef<number | null>(null)
+  const online = useOnline()
 
   if (id !== requestId) {
     setRequestId(id)
@@ -53,17 +69,32 @@ export function AssistantPage() {
     if (!id) {
       setLoadStatus('not-found')
       setErrorDetail('Proyecto no encontrado.')
+      setLoadCanRetry(false)
     } else {
       setLoadStatus('loading')
       setErrorDetail('')
+      setLoadCanRetry(false)
     }
   }
 
-  const { paintedIds, toggleRegion, markRegions, resetProgress } = usePaintProgress(id)
+  const { paintedIds, canUndo, saveFailed, toggleRegion, markRegions, resetProgress, undo } =
+    usePaintProgress(id)
+  const { debug } = useDebugMode()
   const isCompleted =
     project !== null &&
     project.regions.length > 0 &&
     project.regions.every((region) => paintedIds.has(region.id))
+
+  const labelMm = useMemo(
+    () =>
+      project
+        ? typicalLabelMm(
+            project.regions.map((region) => region.label_radius),
+            formatDetailScale(project.width_mm, project.height_mm),
+          )
+        : 0,
+    [project],
+  )
 
   const {
     containerRef,
@@ -81,6 +112,7 @@ export function AssistantPage() {
     project?.height_mm ?? 0,
     loadStatus === 'ready' && project !== null,
     isCompleted && !editingFinished,
+    labelMm,
   )
 
   useEffect(() => {
@@ -95,6 +127,7 @@ export function AssistantPage() {
         setProject(payload)
         setSelectedColor(payload.palette[0]?.index ?? null)
         setLoadStatus('ready')
+        setLoadCanRetry(false)
       })
       .catch((error: unknown) => {
         if (isAbortError(error)) {
@@ -103,16 +136,18 @@ export function AssistantPage() {
         if (error instanceof ApiRequestError && error.status === 404) {
           setLoadStatus('not-found')
           setErrorDetail('Proyecto no encontrado.')
+          setLoadCanRetry(false)
           return
         }
         setLoadStatus('error')
         setErrorDetail(getErrorDetail(error))
+        setLoadCanRetry(isConnectionError(error))
       })
 
     return () => {
       controller.abort()
     }
-  }, [id])
+  }, [id, loadAttempt])
 
   const progressByColor = useMemo(() => {
     if (!project) {
@@ -120,6 +155,34 @@ export function AssistantPage() {
     }
     return colorProgressMap(project, paintedIds)
   }, [project, paintedIds])
+
+  const doneColors = useMemo(
+    () => (project ? completedColors(project.regions, paintedIds) : new Set<number>()),
+    [project, paintedIds],
+  )
+
+  useEffect(
+    () => () => {
+      if (noticeTimer.current !== null) window.clearTimeout(noticeTimer.current)
+    },
+    [],
+  )
+
+  function showSaved() {
+    setSavedNotice(true)
+    if (noticeTimer.current !== null) window.clearTimeout(noticeTimer.current)
+    noticeTimer.current = window.setTimeout(() => setSavedNotice(false), 2200)
+  }
+
+  function handleToggleRegion(regionId: number) {
+    toggleRegion(regionId)
+    showSaved()
+  }
+
+  function handleUndo() {
+    undo()
+    showSaved()
+  }
 
   const paintedCount = useMemo(() => {
     if (!project) {
@@ -151,6 +214,7 @@ export function AssistantPage() {
       .filter((region) => region.color_index === selectedColor)
       .map((region) => region.id)
     markRegions(ids)
+    showSaved()
   }
 
   const handleReset = () => {
@@ -159,62 +223,123 @@ export function AssistantPage() {
     )
     if (confirmed) {
       resetProgress()
+      showSaved()
     }
   }
+
+  const status = saveFailed ? (
+    <p className="save-status is-error">
+      <Icon name="info" size={15} />
+      No pudimos guardar el avance en este dispositivo
+    </p>
+  ) : !online ? (
+    <p className="save-status is-offline">
+      <Icon name="offline" size={15} />
+      Sin conexión · tu avance sigue guardado aquí
+    </p>
+  ) : savedNotice ? (
+    <p className="save-status">
+      <Icon name="checkCircle" size={15} />
+      Avance guardado
+    </p>
+  ) : null
 
   const renderBody = () => {
     switch (loadStatus) {
       case 'loading':
-        return <p className="assistant-status">Cargando proyecto…</p>
+        return <p className="assistant-status" role="status">Cargando tu cuadro…</p>
       case 'not-found':
-        return <p className="assistant-status error-banner">{errorDetail}</p>
+        return (
+          <div className="assistant-status assistant-error">
+            <h2>No encontramos este cuadro</h2>
+            <p className="muted">Puede que el enlace esté incompleto o que el proyecto se haya borrado.</p>
+            <Link className="btn btn-primary" to="/">
+              Ir al estudio
+            </Link>
+          </div>
+        )
       case 'error':
-        return <p className="assistant-status error-banner">{errorDetail}</p>
+        return (
+          <div className="assistant-status assistant-error">
+            <p className="error-banner" role="alert">
+              {errorDetail}
+            </p>
+            {loadCanRetry ? (
+              <button
+                type="button"
+                className="btn"
+                onClick={() => {
+                  setLoadStatus('loading')
+                  setErrorDetail('')
+                  setLoadCanRetry(false)
+                  setLoadAttempt((count) => count + 1)
+                }}
+              >
+                Reintentar
+              </button>
+            ) : null}
+          </div>
+        )
       case 'ready':
         if (!project) {
-          return <p className="assistant-status">Cargando proyecto…</p>
+          return <p className="assistant-status" role="status">Cargando tu cuadro…</p>
         }
         return (
-          <>
-            <div className="assistant-stage">
-              <div className={`assistant-canvas-wrap${finished ? ' is-finished' : ''}`}>
-                <PaintCanvas
-                  project={project}
-                  selectedColor={selectedColor}
-                  paintedIds={paintedIds}
-                  paintMode={paintMode}
-                  finished={finished}
-                  viewport={viewport}
-                  containerRef={containerRef}
-                  isTapGesture={isTapGesture}
-                  onToggleRegion={toggleRegion}
-                  onPointerDown={onPointerDown}
-                  onPointerMove={onPointerMove}
-                  onPointerUp={onPointerUp}
-                  onPointerCancel={onPointerCancel}
-                />
-                <ZoomControls onZoomIn={zoomIn} onZoomOut={zoomOut} onFit={fit} />
+          <div className="assistant-stage">
+            <div className={`assistant-canvas-wrap${finished ? ' is-finished' : ''}`}>
+              <PaintCanvas
+                project={project}
+                selectedColor={selectedColor}
+                paintedIds={paintedIds}
+                paintMode={paintMode}
+                finished={finished}
+                highContrast={highContrast}
+                viewport={viewport}
+                containerRef={containerRef}
+                isTapGesture={isTapGesture}
+                onToggleRegion={handleToggleRegion}
+                onPointerDown={onPointerDown}
+                onPointerMove={onPointerMove}
+                onPointerUp={onPointerUp}
+                onPointerCancel={onPointerCancel}
+              />
+              <div className="assistant-overlay">
+                <div role="status" aria-live="polite">
+                  {status}
+                </div>
+                {canUndo && !finished ? (
+                  <button type="button" className="assistant-undo" onClick={handleUndo}>
+                    <Icon name="undo" size={16} />
+                    Deshacer
+                  </button>
+                ) : null}
               </div>
-              {finished ? (
-                <FinishedPainting
-                  project={project}
-                  onEdit={() => {
-                    setEditingFinished(true)
-                    setPaintMode(true)
-                  }}
-                />
-              ) : (
-                <ColorDock
-                  palette={project.palette}
-                  selectedColor={selectedColor}
-                  progressByColor={progressByColor}
-                  onSelectColor={handleSelectColor}
-                  onMarkColorComplete={handleMarkColorComplete}
-                  paintMode={paintMode}
-                />
-              )}
+              <ZoomControls onZoomIn={zoomIn} onZoomOut={zoomOut} onFit={fit} />
             </div>
-          </>
+            {finished ? (
+              <FinishedPainting
+                project={project}
+                debug={debug}
+                onEdit={() => {
+                  setEditingFinished(true)
+                  setPaintMode(true)
+                }}
+              />
+            ) : (
+              <ColorDock
+                palette={project.palette}
+                selectedColor={selectedColor}
+                progressByColor={progressByColor}
+                completed={doneColors}
+                onSelectColor={handleSelectColor}
+                onMarkColorComplete={handleMarkColorComplete}
+                onReset={handleReset}
+                canReset={paintedCount > 0}
+                paintMode={paintMode}
+                debug={debug}
+              />
+            )}
+          </div>
         )
       default: {
         const exhaustive: never = loadStatus
@@ -224,49 +349,52 @@ export function AssistantPage() {
   }
 
   return (
-    <main className="assistant-page">
+    <main className={`assistant-page${highContrast ? ' is-high-contrast' : ''}`}>
       <header className="assistant-header">
-        <Link
-          className="icon-btn assistant-back"
-          to="/"
-          aria-label="Volver al estudio"
-          title="Volver al estudio"
-        >
-          <Icon name="back" size={18} />
-        </Link>
-        <div className="assistant-title">
-          <h1>
+        <div className="assistant-bar">
+          <Link
+            className="icon-btn assistant-back"
+            to="/"
+            aria-label="Volver al estudio"
+            title="Volver al estudio"
+          >
+            <Icon name="arrowLeft" size={20} />
+          </Link>
+          <div className="assistant-title">
+            <h1>{project ? 'Tu cuadro' : 'Paint by Numbers'}</h1>
             {project ? (
-              <>
-                {project.paper_format}
-                <span className="assistant-title-colors">
-                  {' '}· {project.palette.length} colores
-                </span>
-              </>
-            ) : (
-              'Paint by Numbers'
-            )}
-          </h1>
+              <span className="assistant-subtitle">
+                {formatPaperLabel(project.paper_format)} · {project.palette.length} colores
+                {debug ? (
+                  <span className="tabular">
+                    {' '}· {formatMm(project.width_mm)} × {formatMm(project.height_mm)} mm
+                  </span>
+                ) : null}
+              </span>
+            ) : null}
+          </div>
           {project ? (
-            <span className="assistant-dimensions mono">
-              {formatMm(project.width_mm)} × {formatMm(project.height_mm)} mm
-            </span>
-          ) : null}
-        </div>
-        {project ? (
-          <>
-            <ProgressBar
-              paintedCount={paintedCount}
-              totalCount={project.regions.length}
-            />
             <div className="assistant-actions">
+              {finished ? null : (
+                <button
+                  type="button"
+                  className="contrast-toggle"
+                  aria-pressed={highContrast}
+                  aria-label="Alto contraste"
+                  title="Alto contraste"
+                  onClick={() => setHighContrast((current) => !current)}
+                >
+                  <Icon name="contrast" size={20} />
+                  <span className="contrast-label">Alto contraste</span>
+                </button>
+              )}
               {completed && editingFinished ? (
                 <button
                   type="button"
                   className="paint-toggle"
                   onClick={() => setEditingFinished(false)}
                 >
-                  Ver pintura terminada
+                  Ver pintura
                 </button>
               ) : null}
               {!completed ? (
@@ -276,21 +404,24 @@ export function AssistantPage() {
                   aria-pressed={paintMode}
                   onClick={() => setPaintMode((current) => !current)}
                 >
-                  <span className="paint-toggle-dot" aria-hidden="true" />
+                  <span className="paint-toggle-mark" aria-hidden="true">
+                    {paintMode ? <Icon name="check" size={12} /> : null}
+                  </span>
                   Marcar avance
                 </button>
               ) : null}
-              <button
-                type="button"
-                className="icon-btn assistant-reset"
-                onClick={handleReset}
-                aria-label="Reiniciar avance"
-                title="Reiniciar avance"
-              >
-                <Icon name="reset" size={16} />
-              </button>
             </div>
-          </>
+          ) : null}
+        </div>
+        {project ? (
+          <ProgressBar
+            paintedCount={paintedCount}
+            totalCount={project.regions.length}
+            completedColors={doneColors.size}
+            totalColors={project.palette.length}
+            activeColor={finished ? null : selectedColor}
+            activeProgress={selectedColor !== null ? (progressByColor[selectedColor] ?? null) : null}
+          />
         ) : null}
       </header>
       {renderBody()}

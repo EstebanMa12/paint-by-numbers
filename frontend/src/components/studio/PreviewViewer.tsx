@@ -1,10 +1,12 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import type { DragEvent, PointerEvent } from 'react'
+import type { DragEvent, PointerEvent, ReactNode } from 'react'
 import { pngDataUrl } from '../../utils/image'
-import { formatMm } from '../../utils/format'
-import type { PaperFormat, PreviewResponse } from '../../types/api'
+import { formatMm, formatPaperLabel } from '../../utils/format'
+import { isCanvasFormat } from '../../utils/studioModes'
+import type { PaletteColor, PaperFormat, PreviewResponse } from '../../types/api'
 import { Icon } from '../Icon'
 import { CompareSlider } from './CompareSlider'
+import { TemplateHighlight } from './TemplateHighlight'
 
 export type ViewMode = 'compare' | 'simulated' | 'template'
 
@@ -13,15 +15,20 @@ type PreviewViewerProps = {
   preview: PreviewResponse | null
   paperFormat: PaperFormat
   viewMode: ViewMode
-  onViewModeChange: (mode: ViewMode) => void
   zoom: number
   onZoomChange: (zoom: number) => void
   loading: boolean
   preparing: boolean
   previewError: string | null
+  previewCanRetry?: boolean
+  onRetryPreview?: () => void
   onDropFile: (file: File) => void
   showFaces?: boolean
   cropped?: boolean
+  debug?: boolean
+  notices?: ReactNode
+  highlight?: PaletteColor | null
+  toolbar?: ReactNode
 }
 
 const VIEW_MODES: ViewMode[] = ['compare', 'simulated', 'template']
@@ -36,7 +43,7 @@ function viewModeLabel(mode: ViewMode): string {
     case 'simulated':
       return 'Simulación'
     case 'template':
-      return 'Plantilla numerada'
+      return 'Plantilla'
     default: {
       const exhaustive: never = mode
       return exhaustive
@@ -65,6 +72,29 @@ function viewerSource(
   }
 }
 
+export function ViewSwitch({
+  value,
+  onChange,
+}: {
+  value: ViewMode
+  onChange: (mode: ViewMode) => void
+}) {
+  return (
+    <div className="studio-view-switch" role="group" aria-label="Vista de la obra">
+      {VIEW_MODES.map((mode) => (
+        <button
+          key={mode}
+          type="button"
+          aria-pressed={value === mode}
+          onClick={() => onChange(mode)}
+        >
+          {viewModeLabel(mode)}
+        </button>
+      ))}
+    </div>
+  )
+}
+
 function clampZoom(value: number): number {
   return Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, Math.round(value * 100) / 100))
 }
@@ -74,15 +104,20 @@ export function PreviewViewer({
   preview,
   paperFormat,
   viewMode,
-  onViewModeChange,
   zoom,
   onZoomChange,
   loading,
   preparing,
   previewError,
+  previewCanRetry = false,
+  onRetryPreview,
   onDropFile,
   showFaces = false,
   cropped = false,
+  debug = false,
+  notices,
+  highlight = null,
+  toolbar,
 }: PreviewViewerProps) {
   const stageRef = useRef<HTMLDivElement>(null)
   const [stageSize, setStageSize] = useState({ width: 0, height: 0 })
@@ -99,6 +134,8 @@ export function PreviewViewer({
 
   const src = viewerSource(viewMode, originalUrl, preview)
   const stats = preview?.stats ?? null
+  const highlighted = viewMode === 'template' && preview && !loading && !preparing ? highlight : null
+  const showToolbar = viewMode === 'template' && preview !== null && !previewError && Boolean(toolbar)
 
   useLayoutEffect(() => {
     const stage = stageRef.current
@@ -142,8 +179,8 @@ export function PreviewViewer({
 
   const compact = stageSize.width < 520
   const frame = compact ? 6 : 12
-  const topSpace = compact ? 64 : 80
-  const bottomSpace = stageSize.width < 350 ? 100 : compact ? 60 : 72
+  const topSpace = compact ? 12 : 24
+  const bottomSpace = compact ? 64 : 76
   const sideSpace = compact ? 16 : 32
   const availableWidth = Math.max(80, stageSize.width - sideSpace * 2 - frame * 2)
   const availableHeight = Math.max(
@@ -226,7 +263,7 @@ export function PreviewViewer({
   return (
     <section
       className={`studio-viewer${draggingFile ? ' is-dragging' : ''}`}
-      aria-label="Visor de la plantilla"
+      aria-label="Vista previa de tu obra"
       onDragOver={handleDragOver}
       onDragLeave={(event) => {
         if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
@@ -242,25 +279,20 @@ export function PreviewViewer({
         }
       }}
     >
-      {preview ? (
-        <div className="studio-view-switch" role="group" aria-label="Modo de vista">
-          {VIEW_MODES.map((mode) => (
-            <button
-              key={mode}
-              type="button"
-              aria-pressed={viewMode === mode}
-              onClick={() => onViewModeChange(mode)}
-            >
-              {viewModeLabel(mode)}
-            </button>
-          ))}
-        </div>
-      ) : null}
+      {previewError ? null : notices}
+      {showToolbar ? toolbar : null}
 
       {previewError ? (
-        <p className="error-banner studio-viewer-error" role="alert">
-          No se pudo actualizar la vista previa. {previewError}
-        </p>
+        <div className="studio-viewer-error" role="alert">
+          <p className="error-banner">
+            {previewError}
+          </p>
+          {previewCanRetry && onRetryPreview ? (
+            <button type="button" className="btn" onClick={onRetryPreview}>
+              Reintentar
+            </button>
+          ) : null}
+        </div>
       ) : null}
 
       <div
@@ -304,14 +336,17 @@ export function PreviewViewer({
                     src={src}
                     alt={
                       !preview
-                        ? 'Original'
+                        ? 'Foto original'
                         : viewMode === 'template'
                           ? 'Plantilla numerada'
-                          : 'Simulación pintada'
+                          : 'Así se verá pintado'
                     }
                     draggable={false}
                   />
                 )}
+                {highlighted && preview ? (
+                  <TemplateHighlight simulatedB64={preview.simulated_png_b64} color={highlighted} />
+                ) : null}
                 {showFaces && preview?.analysis ? (
                   <svg
                     className="studio-face-overlay"
@@ -334,32 +369,19 @@ export function PreviewViewer({
               </div>
             </div>
           </div>
-        ) : (
-          <div className="studio-stage-empty">
-            <span className="studio-empty-icon">
-              <Icon name="image" size={28} />
-            </span>
-            <h2>Convierte tu foto en una plantilla</h2>
-            <p>Arrastra una imagen aquí o elígela en el panel de ajustes.</p>
-          </div>
-        )}
+        ) : null}
       </div>
 
-      {stats ? (
-        <div className="studio-dimensions mono">
-          {formatMm(stats.width_mm)} × {formatMm(stats.height_mm)} mm · {paperFormat}
-        </div>
-      ) : null}
 
       {loading || preparing ? (
         <p className="studio-loading" aria-live="polite">
           <span className="spinner" aria-hidden="true" />
-          {preparing ? 'Preparando la foto…' : 'Actualizando vista…'}
+          {preparing ? 'Preparando tu foto…' : 'Preparando la vista previa…'}
         </p>
       ) : null}
 
       {src ? (
-        <div className="zoom-pill studio-zoom" role="group" aria-label="Zoom">
+        <div className="zoom-pill studio-zoom" role="group" aria-label="Acercamiento">
           <button
             type="button"
             className="icon-btn"
@@ -370,7 +392,7 @@ export function PreviewViewer({
           >
             <Icon name="minus" />
           </button>
-          <span className="studio-zoom-value mono">{Math.round(zoom * 100)}%</span>
+          <span className="studio-zoom-value tabular">{Math.round(zoom * 100)} %</span>
           <button
             type="button"
             className="icon-btn"
@@ -385,6 +407,24 @@ export function PreviewViewer({
           <button type="button" className="zoom-fit" onClick={() => changeZoom(1)}>
             Ajustar
           </button>
+          {highlighted ? (
+            <>
+              <span className="zoom-divider" aria-hidden="true" />
+              <span className="studio-highlight-status" role="status">
+                <span className="studio-highlight-dot" aria-hidden="true" />
+                Resaltando color {highlighted.index}
+              </span>
+            </>
+          ) : stats && (!compact || debug) ? (
+            <>
+              <span className="zoom-divider" aria-hidden="true" />
+              <span className="studio-dimensions tabular">
+                {debug
+                  ? `${formatMm(stats.width_mm)} × ${formatMm(stats.height_mm)} mm`
+                  : `${isCanvasFormat(paperFormat) ? 'Lienzo' : 'Papel'} ${formatPaperLabel(paperFormat)}`}
+              </span>
+            </>
+          ) : null}
         </div>
       ) : null}
     </section>

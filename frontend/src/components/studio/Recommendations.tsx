@@ -1,16 +1,21 @@
+import { useState } from 'react'
 import type {
   CropBox,
   ImageDimensions,
   PreviewResponse,
   StudioParams,
 } from '../../types/api'
+import { formatDetailLabel, formatNumber, formatPaperLabel } from '../../utils/format'
 import {
   adjustCropForResolution,
   bestSmallerPaper,
+  canvasTargetPixels,
   effectiveCrop,
   printedScale,
   resolutionDpi,
 } from '../../utils/recommendations'
+import { detailPresets, isCanvasFormat, type StudioModeId } from '../../utils/studioModes'
+import { Icon } from '../Icon'
 
 type Action = {
   label: string
@@ -29,14 +34,18 @@ type RecommendationsProps = {
   dimensions: ImageDimensions | null
   preview: PreviewResponse | null
   params: StudioParams
+  mode: StudioModeId
   busy: boolean
   showFaces: boolean
+  debug: boolean
   onToggleFaces: () => void
+  onAdjustCrop: () => void
+  onChangePhoto: () => void
   onChange: (partial: Partial<StudioParams>) => void
 }
 
 function number(value: number): string {
-  return Math.round(value).toLocaleString('es-ES')
+  return formatNumber(Math.round(value))
 }
 
 function sameCrop(a: CropBox | null, b: CropBox | null): boolean {
@@ -49,30 +58,71 @@ function sameCrop(a: CropBox | null, b: CropBox | null): boolean {
   )
 }
 
+function smallerCandidates(mode: StudioModeId): StudioParams['paper_format'][] {
+  switch (mode) {
+    case 'digital-paper':
+      return ['Carta', 'A4']
+    case 'digital-canvas':
+    case 'kit':
+      return ['40x50']
+    default: {
+      const exhaustive: never = mode
+      return exhaustive
+    }
+  }
+}
+
+function cropLossFormats(mode: StudioModeId): StudioParams['paper_format'][] {
+  switch (mode) {
+    case 'digital-paper':
+      return ['A4', 'Carta', 'A3']
+    case 'digital-canvas':
+    case 'kit':
+      return ['40x50', '60x75']
+    default: {
+      const exhaustive: never = mode
+      return exhaustive
+    }
+  }
+}
+
 export function Recommendations({
   dimensions,
   preview,
   params,
+  mode,
   busy,
   showFaces,
+  debug,
   onToggleFaces,
+  onAdjustCrop,
+  onChangePhoto,
   onChange,
 }: RecommendationsProps) {
+  const [index, setIndex] = useState(0)
+  const [dismissed, setDismissed] = useState<string[]>([])
   if (!dimensions) return null
 
+  const canvas = isCanvasFormat(params.paper_format)
+  const formatLabel = formatPaperLabel(params.paper_format)
   const { crop, widthMm, heightMm } = effectiveCrop(dimensions, params)
-  const dpi = resolutionDpi(dimensions, crop, widthMm, heightMm)
+  const dpi = resolutionDpi(dimensions, crop, widthMm, heightMm, params.paper_format)
   const cropW = Math.round(dimensions.width * crop.width)
   const cropH = Math.round(dimensions.height * crop.height)
   const analysis = preview?.analysis ?? null
   const notices: Notice[] = []
+  const targetPx = canvasTargetPixels(params.paper_format, widthMm, heightMm)
 
-  const smaller = bestSmallerPaper(dimensions, params)
-  if (dpi < 120) {
+  const smaller = bestSmallerPaper(dimensions, params, smallerCandidates(mode))
+  const lowResolution = canvas
+    ? dpi < 120 || (targetPx !== null && (cropW < targetPx.width || cropH < targetPx.height))
+    : dpi < 120
+
+  if (lowResolution) {
     const actions: Action[] = []
     if (smaller) {
       actions.push({
-        label: `Usar ${smaller}`,
+        label: `Usar ${formatPaperLabel(smaller)}`,
         run: () => onChange({ paper_format: smaller }),
       })
     }
@@ -82,16 +132,13 @@ export function Recommendations({
         run: () => onChange({ crop: null }),
       })
     }
-    if (params.detail_level === 'fino') {
-      actions.push({
-        label: 'Usar detalle medio',
-        run: () => onChange({ detail_level: 'medio' }),
-      })
-    }
+    const resolutionDetail = debug
+      ? ` ${number(cropW)} × ${number(cropH)} px, unos ${number(dpi)} ppp.${targetPx ? ` Mínimo sugerido: ${number(targetPx.width)} × ${number(targetPx.height)} px.` : ''}`
+      : ''
     notices.push({
       id: 'resolution',
-      title: dpi < 75 ? 'La resolución es baja para este tamaño' : 'La resolución es algo justa',
-      text: `El encuadre tiene ${number(cropW)} × ${number(cropH)} px, unos ${number(dpi)} ppp al imprimir en ${params.paper_format}. Para conservar mejor los detalles, usa una foto de mayor resolución${params.crop ? ' o reduce el acercamiento' : ''}. Recomendamos al menos 120 ppp.`,
+      title: dpi < 75 ? 'La foto tiene poca resolución para este tamaño' : 'La resolución de la foto es algo justa',
+      text: `En ${formatLabel} algunos detalles pueden verse borrosos. Usa la foto original en mejor calidad${params.crop ? ' o aleja un poco el encuadre' : ''}.${resolutionDetail}`,
       warning: true,
       actions,
     })
@@ -99,9 +146,9 @@ export function Recommendations({
 
   if (analysis) {
     const faces = analysis.faces
-    const scale = printedScale(widthMm, heightMm)
+    const scale = printedScale(widthMm, heightMm, params.paper_format)
 
-    if (!analysis.detection_available) {
+    if (!analysis.detection_available && debug) {
       notices.push({
         id: 'detector',
         title: 'No se pudo detectar rostros',
@@ -115,35 +162,30 @@ export function Recommendations({
       const faceMm = smallest.width_mm * scale
       const facePx = smallest.width * crop.width * dimensions.width
       const count = faces.length
-      const title = count === 1 ? 'Detectamos 1 rostro' : `Detectamos ${count} rostros`
       const parts: string[] = []
       const actions: Action[] = []
+      const small = faceMm < 25 || facePx < 60
 
-      if (faceMm < 25) {
+      if (small) {
         parts.push(
           count === 1
-            ? `Medirá unos ${number(faceMm)} mm de ancho en ${params.paper_format}, por lo que algunos rasgos pueden perderse.`
-            : `El más pequeño medirá unos ${number(faceMm)} mm de ancho en ${params.paper_format}, por lo que algunos rasgos pueden perderse.`,
+            ? `El rostro queda pequeño en ${formatLabel} y algunos rasgos pueden perderse. Recorta más cerca o usa una foto tomada de cerca.`
+            : `Hay rostros que quedan pequeños en ${formatLabel} y algunos rasgos pueden perderse. Recorta más cerca o usa una foto tomada de cerca.`,
         )
-      }
-
-      if (facePx < 60) {
-        parts.push(
-          `En la foto original solo ocupa unos ${number(facePx)} px de ancho. Una foto tomada más de cerca conservaría mejor los rasgos.`,
-        )
+        if (debug) {
+          parts.push(`(${number(faceMm)} mm, ${number(facePx)} px)`)
+        }
       }
 
       const shadowed = faces.filter((f) => f.shadowed).length
       if (shadowed > 0) {
         parts.push(
           analysis.faces_enhanced
-            ? 'Hay rostros en sombra; hemos aclarado suavemente esas zonas y realzado sus rasgos.'
-            : 'Hay rostros en sombra. Activa la mejora de rostros para distinguir mejor sus rasgos.',
+            ? 'Hay rostros en sombra y los aclaramos un poco. Una foto con más luz dará un mejor resultado.'
+            : 'Hay rostros en sombra. Activa la mejora de rostros o usa una foto con más luz.',
         )
-      } else if (analysis.faces_enhanced) {
-        parts.push('La mejora de rostros está activa para conservar mejor los rasgos y los tonos de piel.')
-      } else {
-        parts.push('Puedes activar la mejora de rostros para conservar mejor sus rasgos.')
+      } else if (debug) {
+        parts.push(count === 1 ? 'Detectamos 1 rostro.' : `Detectamos ${count} rostros.`)
       }
 
       if (analysis.suggested_crop && !sameCrop(analysis.suggested_crop, crop)) {
@@ -153,8 +195,15 @@ export function Recommendations({
           crop,
           widthMm,
           heightMm,
+          params.paper_format,
         )
-        const suggestedDpi = resolutionDpi(dimensions, suggested, widthMm, heightMm)
+        const suggestedDpi = resolutionDpi(
+          dimensions,
+          suggested,
+          widthMm,
+          heightMm,
+          params.paper_format,
+        )
         if (
           crop.width / suggested.width >= 1.2 &&
           (suggestedDpi >= 60 || suggestedDpi >= dpi)
@@ -166,13 +215,30 @@ export function Recommendations({
         }
       }
 
-      if (faceMm < 25 && params.paper_format !== 'A3') {
+      if (mode === 'digital-paper' && faceMm < 25 && params.paper_format !== 'A3') {
         const a3 = effectiveCrop(dimensions, { ...params, paper_format: 'A3' })
-        const a3Dpi = resolutionDpi(dimensions, a3.crop, a3.widthMm, a3.heightMm)
+        const a3Dpi = resolutionDpi(dimensions, a3.crop, a3.widthMm, a3.heightMm, 'A3')
         if (a3Dpi >= 100) {
           actions.push({
             label: 'Imprimir en A3',
             run: () => onChange({ paper_format: 'A3' }),
+          })
+        }
+      }
+
+      if (canvas && faceMm < 25 && params.paper_format === '40x50') {
+        const larger = effectiveCrop(dimensions, { ...params, paper_format: '60x75' })
+        const largerDpi = resolutionDpi(
+          dimensions,
+          larger.crop,
+          larger.widthMm,
+          larger.heightMm,
+          '60x75',
+        )
+        if (largerDpi >= 100) {
+          actions.push({
+            label: 'Usar 60 × 75 cm',
+            run: () => onChange({ paper_format: '60x75' }),
           })
         }
       }
@@ -184,20 +250,31 @@ export function Recommendations({
         })
       }
 
-      if (params.num_colors < 18 && faceMm < 40) {
+      const faceColorTarget = mode === 'digital-paper' ? 18 : 24
+      if (params.num_colors < faceColorTarget && faceMm < 40) {
         actions.push({
-          label: 'Usar 18 colores',
-          run: () => onChange({ num_colors: 18 }),
+          label: `Usar ${faceColorTarget} colores`,
+          run: () => onChange({ num_colors: faceColorTarget }),
         })
       }
 
-      actions.push({
-        label: showFaces ? 'Ocultar rostros' : 'Mostrar rostros',
-        run: onToggleFaces,
-      })
+      if (debug) {
+        actions.push({
+          label: showFaces ? 'Ocultar rostros' : 'Mostrar rostros',
+          run: onToggleFaces,
+        })
+      }
 
-      notices.push({ id: 'faces', title, text: parts.join(' '), actions })
-    } else if (analysis.detection_available) {
+      if (parts.length > 0) {
+        notices.push({
+          id: 'faces',
+          title: small ? 'Los rostros se ven pequeños' : shadowed > 0 ? 'Falta luz en los rostros' : 'Rostros detectados',
+          text: parts.join(' '),
+          warning: small || shadowed > 0,
+          actions,
+        })
+      }
+    } else if (analysis.detection_available && debug) {
       notices.push({
         id: 'no-faces',
         title: 'No detectamos rostros en este encuadre',
@@ -211,7 +288,7 @@ export function Recommendations({
       if (analysis.reframed_crop && !sameCrop(analysis.reframed_crop, crop)) {
         const reframed = analysis.reframed_crop
         actions.push({
-          label: 'Ajustar encuadre',
+          label: 'Incluir rostros',
           run: () => onChange({ crop: reframed }),
         })
       }
@@ -219,8 +296,8 @@ export function Recommendations({
         id: 'outside',
         title: n === 1 ? 'El encuadre corta un rostro' : `El encuadre corta ${n} rostros`,
         text: n === 1
-          ? 'Al adaptar la foto al papel, ese rostro queda total o parcialmente fuera de la plantilla.'
-          : 'Al adaptar la foto al papel, esos rostros quedan total o parcialmente fuera de la plantilla.',
+          ? `Al adaptar la foto al ${canvas ? 'lienzo' : 'papel'}, ese rostro queda total o parcialmente fuera de la plantilla.`
+          : `Al adaptar la foto al ${canvas ? 'lienzo' : 'papel'}, esos rostros quedan total o parcialmente fuera de la plantilla.`,
         warning: true,
         actions,
       })
@@ -230,11 +307,11 @@ export function Recommendations({
       notices.push({
         id: 'blur',
         title: 'La foto parece poco nítida',
-        text: 'Una imagen más enfocada dará contornos más claros. También puedes usar un nivel de detalle amplio para obtener una plantilla más limpia.',
+        text: 'Con una foto más enfocada los contornos quedan más claros. También puedes simplificar el detalle.',
         warning: true,
         actions:
           params.detail_level !== 'amplio'
-            ? [{ label: 'Usar detalle amplio', run: () => onChange({ detail_level: 'amplio' }) }]
+            ? [{ label: 'Usar zonas grandes', run: () => onChange({ detail_level: 'amplio' }) }]
             : [],
       })
     }
@@ -243,7 +320,8 @@ export function Recommendations({
       notices.push({
         id: 'dark',
         title: 'Hay muchas zonas oscuras',
-        text: `Los tonos casi negros ocupan el ${number(analysis.dark_area_pct)} % de la plantilla y pueden unir detalles distintos. Una foto con mejor iluminación ayudará a separarlos.`,
+        text: `Los detalles de las zonas oscuras pueden perderse. Prueba con una foto con más luz.${debug ? ` (${number(analysis.dark_area_pct)} % oscuro)` : ''}`,
+        warning: true,
       })
     }
   }
@@ -268,13 +346,19 @@ export function Recommendations({
     }
     if (bestAction) actions.push(bestAction)
 
-    for (const paper of ['A4', 'Carta', 'A3'] as const) {
+    for (const paper of cropLossFormats(mode)) {
       if (paper === params.paper_format) continue
       const next = effectiveCrop(dimensions, { ...params, paper_format: paper })
       const loss = 1 - next.crop.width * next.crop.height
-      if (loss < lost - 0.05 && paper === 'Carta') {
+      if (mode === 'digital-paper' && loss < lost - 0.05 && paper === 'Carta') {
         actions.push({
           label: 'Usar papel Carta',
+          run: () => onChange({ paper_format: paper }),
+        })
+      }
+      if (mode !== 'digital-paper' && loss < lost - 0.05) {
+        actions.push({
+          label: `Usar ${formatPaperLabel(paper)}`,
           run: () => onChange({ paper_format: paper }),
         })
       }
@@ -282,8 +366,8 @@ export function Recommendations({
 
     notices.push({
       id: 'crop',
-      title: `El encuadre elimina el ${number(lost * 100)} % de la foto`,
-      text: 'La imagen se recorta por el centro para adaptarse a la proporción del papel.',
+      title: 'Parte de la foto queda por fuera',
+      text: `Para ajustarla a este tamaño recortamos cerca del ${number(lost * 100)} % de la foto. Revisa que lo importante quede dentro.${debug && canvas ? ' (proporción 4:5 o 5:4)' : ''}`,
       actions,
     })
   }
@@ -292,96 +376,73 @@ export function Recommendations({
     const { region_count, readable_labels_pct } = preview.stats
     if (region_count > 650 || readable_labels_pct < 65) {
       const actions: Action[] = []
-      if (params.detail_level === 'fino') {
+      const simpler = [...detailPresets(params.paper_format)]
+        .reverse()
+        .find((preset) => preset.num_colors < params.num_colors)
+      if (simpler) {
         actions.push({
-          label: 'Usar detalle medio',
-          run: () => onChange({ detail_level: 'medio' }),
+          label: `Usar nivel ${formatDetailLabel(simpler.detail_level).toLowerCase()}`,
+          run: () => onChange({ ...simpler }),
         })
-      } else if (params.detail_level === 'medio') {
+      } else if (params.detail_level !== 'amplio') {
         actions.push({
-          label: 'Usar detalle amplio',
+          label: 'Usar zonas grandes',
           run: () => onChange({ detail_level: 'amplio' }),
-        })
-      }
-      if (params.num_colors > 12) {
-        const nextColors = params.num_colors > 18 ? 18 : 12
-        actions.push({
-          label: `Reducir a ${nextColors} colores`,
-          run: () => onChange({ num_colors: nextColors }),
         })
       }
       notices.push({
         id: 'complexity',
         title: region_count > 650 ? 'La plantilla tiene muchos detalles' : 'Hay números difíciles de leer',
-        text: `Contiene ${number(region_count)} regiones y el ${number(readable_labels_pct)} % de los números se leen con comodidad. Simplificarla hará que sea más fácil de pintar.`,
+        text: `Simplificarla hará que sea más fácil de pintar.${debug ? ` ${number(region_count)} zonas, ${number(readable_labels_pct)} % legibles.` : ''}`,
         actions,
       })
     }
   }
 
-  const primary = notices.filter((n) => n.id !== 'no-faces' && n.id !== 'dark')
-  const secondary = notices.filter((n) => n.id === 'no-faces' || n.id === 'dark')
-
-  function renderNotice(notice: Notice) {
-    return (
-      <li
-        key={notice.id}
-        className={`recommendation${notice.warning ? ' is-warning' : ''}`}
-      >
-        <strong>{notice.title}</strong>
-        <p>{notice.text}</p>
-        {notice.actions && notice.actions.length > 0 ? (
-          <div className="recommendation-actions">
-            {notice.actions.map((action) => (
-              <button
-                key={action.label}
-                type="button"
-                className="chip"
-                disabled={busy}
-                onClick={action.run}
-              >
-                {action.label}
-              </button>
-            ))}
-          </div>
-        ) : null}
-      </li>
-    )
-  }
+  const visible = notices.filter((notice) => !dismissed.includes(notice.id))
+  if (visible.length === 0) return null
+  const current = Math.min(index, visible.length - 1)
+  const notice = visible[current]
 
   return (
-    <section className="studio-card studio-recommendations" aria-label="Sugerencias para tu foto">
+    <section className="studio-recommendations" aria-label="Avisos sobre tu foto">
       <div className="recommendations-header">
-        <h2>Sugerencias para tu foto</h2>
-        {params.crop ? (
-          <button
-            type="button"
-            className="btn btn-ghost"
-            disabled={busy}
-            onClick={() => onChange({ crop: null })}
-          >
-            Restaurar foto completa
-          </button>
-        ) : null}
+        <span className="recommendations-icon" aria-hidden="true">
+          <Icon name="info" size={16} />
+        </span>
+        <h2>{notice.title}</h2>
+        <button
+          type="button"
+          className="icon-btn"
+          aria-label="Cerrar este aviso"
+          onClick={() => setDismissed((ids) => [...ids, notice.id])}
+        >
+          <Icon name="close" size={14} />
+        </button>
       </div>
-
-      <p className="recommendations-resolution">
-        Foto original: {number(dimensions.width)} × {number(dimensions.height)} px
-        {' · '}
-        {dpi >= 120
-          ? `Buena resolución para ${params.paper_format} (${number(dpi)} ppp)`
-          : `${number(dpi)} ppp en ${params.paper_format}`}
-      </p>
-
-      {primary.length > 0 ? <ul className="recommendations-list">{primary.map(renderNotice)}</ul> : null}
-
-      {secondary.length > 0 ? (
-        <details className="recommendations-more">
-          <summary>
-            {secondary.length === 1 ? 'Ver 1 sugerencia más' : `Ver ${secondary.length} sugerencias más`}
-          </summary>
-          <ul className="recommendations-list">{secondary.map(renderNotice)}</ul>
-        </details>
+      <p>{notice.text}</p>
+      <div className="recommendation-actions">
+        {(notice.actions ?? []).map((action) => (
+          <button key={action.label} type="button" className="is-primary" disabled={busy} onClick={action.run}>
+            {action.label}
+          </button>
+        ))}
+        <button type="button" onClick={onChangePhoto}>
+          Cambiar foto
+        </button>
+        <button type="button" disabled={busy} onClick={onAdjustCrop}>
+          Ajustar encuadre
+        </button>
+      </div>
+      {visible.length > 1 ? (
+        <div className="recommendations-pager">
+          <span className="tabular">
+            Aviso {current + 1} de {visible.length}
+          </span>
+          <button type="button" onClick={() => setIndex((current + 1) % visible.length)}>
+            Siguiente aviso
+          </button>
+        </div>
       ) : null}
     </section>
   )

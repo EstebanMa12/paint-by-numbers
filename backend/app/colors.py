@@ -4,6 +4,8 @@ import cv2
 import numpy as np
 
 MIN_COLOR_DELTA = 8.0
+# Distancia mínima sobre el RGB ya redondeado que verá el usuario.
+MIN_FINAL_COLOR_DELTA = 7.0
 
 
 def to_real_lab(lab: np.ndarray) -> np.ndarray:
@@ -88,6 +90,45 @@ def assign_labels(flat: np.ndarray, centers: np.ndarray) -> np.ndarray:
     return labels
 
 
+def centers_to_bgr(centers: np.ndarray) -> np.ndarray:
+    u8 = np.clip(np.round(centers), 0, 255).astype(np.uint8).reshape(1, -1, 3)
+    return cv2.cvtColor(u8, cv2.COLOR_LAB2BGR).reshape(-1, 3)
+
+
+def rounded_centers_lab(centers: np.ndarray) -> np.ndarray:
+    """Lab de los centros después de convertirlos a BGR de 8 bits."""
+    bgr = centers_to_bgr(centers)
+    lab = cv2.cvtColor(bgr.reshape(1, -1, 3), cv2.COLOR_BGR2LAB).reshape(-1, 3)
+    return lab.astype(np.float32)
+
+
+def _same_rounded_bgr(left: np.ndarray, right: np.ndarray) -> bool:
+    return bool(np.array_equal(left, right))
+
+
+def _merge_closest_groups(
+    groups: list[dict],
+    distances: np.ndarray,
+    threshold: float,
+    rounded_bgr: np.ndarray | None = None,
+) -> bool:
+    np.fill_diagonal(distances, np.inf)
+    i, j = np.unravel_index(int(np.argmin(distances)), distances.shape)
+    close = float(distances[i, j]) < threshold
+    identical = False
+    if rounded_bgr is not None:
+        identical = _same_rounded_bgr(rounded_bgr[int(i)], rounded_bgr[int(j)])
+    if not close and not identical:
+        return False
+    a, b = groups[int(i)], groups[int(j)]
+    total = a["count"] + b["count"]
+    a["center"] = (a["center"] * a["count"] + b["center"] * b["count"]) / total
+    a["count"] = total
+    a["members"].extend(b["members"])
+    groups.pop(int(j))
+    return True
+
+
 def merge_similar_centers(
     centers: np.ndarray, counts: np.ndarray
 ) -> tuple[np.ndarray, np.ndarray]:
@@ -105,17 +146,21 @@ def merge_similar_centers(
 
     while len(groups) > 1:
         current = np.array([g["center"] for g in groups])
-        dist = palette_distances(current)
-        np.fill_diagonal(dist, np.inf)
-        i, j = np.unravel_index(int(np.argmin(dist)), dist.shape)
-        if dist[i, j] >= MIN_COLOR_DELTA:
+        if not _merge_closest_groups(groups, palette_distances(current), MIN_COLOR_DELTA):
             break
-        a, b = groups[int(i)], groups[int(j)]
-        total = a["count"] + b["count"]
-        a["center"] = (a["center"] * a["count"] + b["center"] * b["count"]) / total
-        a["count"] = total
-        a["members"].extend(b["members"])
-        groups.pop(int(j))
+
+    # El redondeo a RGB de 8 bits puede acercar centros que en Lab parecían distintos.
+    while len(groups) > 1:
+        current = np.array([g["center"] for g in groups], dtype=np.float32)
+        rounded_lab = rounded_centers_lab(current)
+        rounded_bgr = centers_to_bgr(current)
+        if not _merge_closest_groups(
+            groups,
+            palette_distances(rounded_lab),
+            MIN_FINAL_COLOR_DELTA,
+            rounded_bgr=rounded_bgr,
+        ):
+            break
 
     mapping = np.zeros(len(centers), dtype=np.int32)
     for idx, group in enumerate(groups):
@@ -215,11 +260,20 @@ def refine_palette(
                 (np.delete(current, int(idx), axis=0), split), axis=0
             )
             real = to_real_lab(candidate)
+            rounded_real = to_real_lab(rounded_centers_lab(candidate))
+            rounded_bgr = centers_to_bgr(candidate)
             valid = True
             for n in (len(candidate) - 2, len(candidate) - 1):
                 d = ciede2000(real[n][None, :], real)
                 d[n] = np.inf
                 if float(d.min()) < MIN_COLOR_DELTA:
+                    valid = False
+                    break
+                final_d = ciede2000(rounded_real[n][None, :], rounded_real)
+                final_d[n] = np.inf
+                same_rgb = np.all(rounded_bgr == rounded_bgr[n], axis=1)
+                same_rgb[n] = False
+                if float(final_d.min()) < MIN_FINAL_COLOR_DELTA or bool(np.any(same_rgb)):
                     valid = False
                     break
             if not valid:
@@ -243,6 +297,87 @@ def refine_palette(
     return labels, current
 
 
-def centers_to_bgr(centers: np.ndarray) -> np.ndarray:
-    u8 = np.clip(np.round(centers), 0, 255).astype(np.uint8).reshape(1, -1, 3)
-    return cv2.cvtColor(u8, cv2.COLOR_LAB2BGR).reshape(-1, 3)
+_COLOR_NAMES: tuple[tuple[str, tuple[int, int, int]], ...] = (
+    ("Blanco", (250, 250, 250)),
+    ("Marfil", (250, 244, 228)),
+    ("Crema", (245, 232, 200)),
+    ("Gris claro", (205, 205, 205)),
+    ("Gris", (150, 150, 150)),
+    ("Gris oscuro", (90, 90, 90)),
+    ("Gris carbón", (55, 55, 58)),
+    ("Negro", (20, 20, 22)),
+    ("Negro cálido", (38, 30, 26)),
+    ("Blanco hueso", (240, 236, 226)),
+    ("Beige claro", (235, 222, 200)),
+    ("Gris cálido", (160, 150, 140)),
+    ("Café medio", (130, 90, 62)),
+    ("Café rojizo", (125, 65, 45)),
+    ("Marrón", (85, 65, 50)),
+    ("Rosa claro", (248, 210, 215)),
+    ("Rosa", (238, 160, 175)),
+    ("Rosa viejo", (200, 130, 135)),
+    ("Fucsia", (210, 50, 130)),
+    ("Coral", (240, 120, 100)),
+    ("Salmón", (245, 160, 135)),
+    ("Durazno", (250, 205, 175)),
+    ("Rojo", (205, 40, 40)),
+    ("Rojo oscuro", (140, 30, 35)),
+    ("Vino tinto", (100, 25, 45)),
+    ("Terracota", (185, 90, 60)),
+    ("Naranja", (240, 130, 30)),
+    ("Naranja claro", (250, 180, 110)),
+    ("Mostaza", (210, 165, 45)),
+    ("Ocre", (190, 135, 55)),
+    ("Amarillo", (245, 215, 50)),
+    ("Amarillo claro", (250, 238, 150)),
+    ("Beige", (220, 200, 170)),
+    ("Arena", (205, 180, 140)),
+    ("Caramelo", (180, 120, 70)),
+    ("Canela", (160, 105, 70)),
+    ("Café claro", (150, 115, 85)),
+    ("Café", (110, 75, 50)),
+    ("Café oscuro", (70, 48, 35)),
+    ("Chocolate", (90, 55, 40)),
+    ("Topo", (130, 115, 105)),
+    ("Oliva", (120, 120, 50)),
+    ("Verde oliva oscuro", (80, 85, 40)),
+    ("Verde lima", (170, 210, 70)),
+    ("Verde claro", (170, 215, 150)),
+    ("Verde menta", (170, 225, 195)),
+    ("Verde salvia", (140, 160, 125)),
+    ("Verde", (60, 150, 70)),
+    ("Verde bosque", (40, 95, 55)),
+    ("Verde oscuro", (25, 60, 40)),
+    ("Turquesa", (50, 180, 180)),
+    ("Aguamarina", (130, 210, 215)),
+    ("Verde azulado", (30, 120, 125)),
+    ("Celeste", (150, 200, 240)),
+    ("Azul claro", (120, 165, 215)),
+    ("Azul grisáceo", (120, 140, 165)),
+    ("Azul", (45, 95, 200)),
+    ("Azul petróleo", (30, 80, 105)),
+    ("Azul oscuro", (30, 50, 110)),
+    ("Azul noche", (20, 28, 55)),
+    ("Lavanda", (195, 180, 225)),
+    ("Lila", (170, 130, 200)),
+    ("Morado", (110, 60, 150)),
+    ("Morado oscuro", (65, 40, 90)),
+    ("Malva", (165, 130, 150)),
+    ("Ciruela", (110, 60, 90)),
+)
+
+
+def _rgb_to_real_lab(rgb: np.ndarray) -> np.ndarray:
+    bgr = np.asarray(rgb, dtype=np.uint8).reshape(1, -1, 3)[..., ::-1]
+    lab = cv2.cvtColor(np.ascontiguousarray(bgr), cv2.COLOR_BGR2LAB).reshape(-1, 3)
+    return to_real_lab(lab)
+
+
+_COLOR_NAME_LAB = _rgb_to_real_lab(np.array([rgb for _, rgb in _COLOR_NAMES]))
+
+
+def color_name(rgb: list[int] | tuple[int, int, int]) -> str:
+    """Nombre en español más cercano a un color RGB."""
+    lab = _rgb_to_real_lab(np.array([rgb]))
+    distances = ciede2000(lab, _COLOR_NAME_LAB)
+    return _COLOR_NAMES[int(np.argmin(distances))][0]
