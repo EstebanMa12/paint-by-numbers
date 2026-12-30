@@ -33,7 +33,9 @@ const TAP_THRESHOLD_PX = 6
 const MIN_SCALE_FACTOR = 0.45
 const MAX_SCALE_FACTOR = 18
 const ZOOM_STEP = 1.22
-const FIT_PADDING = 16
+const FIT_PADDING = 12
+const MOBILE_MAX_WIDTH = 900
+const LEGIBLE_LABEL_PX = 9
 
 function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value))
@@ -83,12 +85,14 @@ export function useSvgViewport(
   paperHeight: number,
   active: boolean,
   framed: boolean = false,
+  typicalLabelMm: number = 0,
 ) {
   const containerRef = useRef<HTMLDivElement>(null)
   const viewportRef = useRef<SvgViewport>({ scale: 1, tx: 0, ty: 0 })
   const fitScaleRef = useRef(1)
   const gestureRef = useRef<GestureState>(emptyGesture())
   const userAdjustedRef = useRef(false)
+  const initialRef = useRef(true)
   const [viewport, setViewport] = useState<SvgViewport>({ scale: 1, tx: 0, ty: 0 })
 
   const applyViewport = useCallback((next: SvgViewport) => {
@@ -128,7 +132,7 @@ export function useSvgViewport(
     [applyViewport, scaleLimits],
   )
 
-  const fit = useCallback(() => {
+  const layout = useCallback((initial: boolean) => {
     const container = containerRef.current
     if (!container || paperWidth <= 0 || paperHeight <= 0) {
       return
@@ -148,12 +152,25 @@ export function useSvgViewport(
     const safeScale = scale > 0 ? scale : 1
     fitScaleRef.current = safeScale
     userAdjustedRef.current = false
+    initialRef.current = initial
+    let next = safeScale
+    if (
+      initial &&
+      !framed &&
+      width < MOBILE_MAX_WIDTH &&
+      typicalLabelMm > 0 &&
+      typicalLabelMm * safeScale < LEGIBLE_LABEL_PX
+    ) {
+      next = Math.max(safeScale, (availableHeight - padding * 2) / paperHeight)
+    }
     applyViewport({
-      scale: safeScale,
-      tx: (width - paperWidth * safeScale) / 2,
-      ty: (availableHeight - paperHeight * safeScale) / 2,
+      scale: next,
+      tx: (width - paperWidth * next) / 2,
+      ty: (availableHeight - paperHeight * next) / 2,
     })
-  }, [applyViewport, paperHeight, paperWidth, framed])
+  }, [applyViewport, paperHeight, paperWidth, framed, typicalLabelMm])
+
+  const fit = useCallback(() => layout(false), [layout])
 
   const zoomIn = useCallback(() => {
     const container = containerRef.current
@@ -338,8 +355,8 @@ export function useSvgViewport(
     if (!active) {
       return
     }
-    fit()
-  }, [active, fit])
+    layout(true)
+  }, [active, layout])
 
   useEffect(() => {
     if (!active) {
@@ -351,14 +368,14 @@ export function useSvgViewport(
     }
     const observer = new ResizeObserver(() => {
       if (!userAdjustedRef.current) {
-        fit()
+        layout(initialRef.current)
       }
     })
     observer.observe(container)
     return () => {
       observer.disconnect()
     }
-  }, [active, fit])
+  }, [active, layout])
 
   useEffect(() => {
     if (!active) {

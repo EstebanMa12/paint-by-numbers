@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import { themeColor } from '../../theme/themeColor'
 import type { ProjectPayload } from '../../types/api'
+import { formatZones } from '../../utils/format'
+import { Icon } from '../Icon'
 
 type FinishedPaintingProps = {
   project: ProjectPayload
@@ -69,17 +71,17 @@ export function FinishedPainting({ project, debug, onEdit }: FinishedPaintingPro
 
   return (
     <aside className="finished-panel" aria-label="Pintura terminada">
-      <div className="finished-heading">
-        <h2>Pintura</h2>
-        <span className="tabular">100 %</span>
-      </div>
       <div className="finished-copy" role="status">
-        <span className="finished-kicker">Terminada</span>
-        <h3>¡Terminaste tu pintura!</h3>
-        <p>
-          Completaste las {project.regions.length.toLocaleString('es-CO')} regiones con{' '}
-          {project.palette.length} colores.
-        </p>
+        <span className="finished-badge" aria-hidden="true">
+          <Icon name="check" size={18} />
+        </span>
+        <div>
+          <span className="finished-kicker">Terminada · 100 %</span>
+          <h2>¡Terminaste tu pintura!</h2>
+          <p>
+            Completaste las {formatZones(project.regions.length)} con {project.palette.length} colores.
+          </p>
+        </div>
       </div>
       <div className="finished-palette" aria-hidden="true">
         {project.palette.map((color) => (
@@ -101,6 +103,7 @@ export function FinishedPainting({ project, debug, onEdit }: FinishedPaintingPro
           onClick={() => void handleDownload()}
           disabled={downloading}
         >
+          <Icon name="download" size={16} />
           {downloading ? 'Descargando…' : 'Descargar imagen'}
         </button>
         <button type="button" className="btn" onClick={onEdit}>

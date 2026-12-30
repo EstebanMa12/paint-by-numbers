@@ -9,12 +9,14 @@ interface PaletteSwatchProps {
   selected: boolean
   completed: boolean
   onSelect: (index: number) => void
+  description?: string
 }
 
-export function PaletteSwatch({ color, selected, completed, onSelect }: PaletteSwatchProps) {
+export function PaletteSwatch({ color, selected, completed, onSelect, description }: PaletteSwatchProps) {
   const zones = color.region_count != null ? `, ${formatZones(color.region_count)}` : ''
   const status = completed ? ', completado' : ''
-  const label = `Color ${color.index}${zones}${status}`
+  const detail = description ? `, ${description}` : zones
+  const label = `Color ${color.index}${detail}${status}`
   return (
     <button
       type="button"
