@@ -176,11 +176,7 @@ def smooth_labels(
         x1 = min(label_map.shape[1], x + bw + pad)
         y1 = min(label_map.shape[0], y + bh + pad)
         detail = label_map[y0:y1, x0:x1].astype(np.int32, copy=True)
-        # La piel se suaviza a medias; ojos y boca se fijan después como zonas propias.
-        detail = _majority_pass(detail, distances, _kernel_size(window_mm * 0.5, px_per_mm), 20.0)
-        detail = _reduce_thin_strips(
-            detail, distances, _kernel_size(strip_mm * 0.5, px_per_mm), 20.0
-        )
+        detail = _majority_pass(detail, distances, 3, 18.0)
         mask = faces[y0:y1, x0:x1]
         result[y0:y1, x0:x1][mask] = detail[mask]
 

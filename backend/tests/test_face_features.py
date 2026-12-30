@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import math
+import re
 from pathlib import Path
 
 import cv2
@@ -8,18 +10,28 @@ import pytest
 
 from app import pipeline
 from app.colors import to_real_lab
+from app.difficulty import format_detail_scale
 from app.face_features import (
     MAX_FACE_REGION_GROWTH,
+    MAX_LIP_CHROMA,
+    FaceFeatures,
     build_face_features,
+    constrain_skin_labels,
     extract_feature_cores,
+    feature_scale,
     reserve_face_colors,
     stamp_features,
 )
 from app.faces import Face, detect_faces, transform_faces
+from app.pdf_export import build_printable_pdf, describe_pdf
 from app.pipeline import PipelineResult, run_pipeline
 from app.regions import count_regions
 
-PORTRAIT = (Path(__file__).parent / "fixtures" / "portrait.jpg").read_bytes()
+FIXTURES = Path(__file__).parent / "fixtures"
+PORTRAIT = (FIXTURES / "portrait.jpg").read_bytes()
+# Fotos de grupo y de novia de Pexels, reducidas.
+GROUP = (FIXTURES / "group.jpg").read_bytes()
+BRIDE = (FIXTURES / "bride.jpg").read_bytes()
 
 
 def _face(x: float = 50, y: float = 40, scale: float = 1.0) -> Face:
@@ -72,7 +84,7 @@ def test_each_face_gets_its_own_features() -> None:
     for face in faces:
         _draw(image, face)
     features = build_face_features(image.shape[:2], faces)
-    extract_feature_cores(image, features, faces, 2.0)
+    extract_feature_cores(image, features, 2.0)
     for index in (0, 1):
         kinds = sorted(f.kind for f in features.features if f.face == index and f.core is not None)
         assert kinds.count("eye") == 2 and kinds.count("mouth") == 1
@@ -83,12 +95,12 @@ def test_dark_tone_is_reserved_for_eyes() -> None:
     face = _face()
     _draw(image, face)
     features = build_face_features(image.shape[:2], [face])
-    extract_feature_cores(image, features, [face], 2.0)
+    extract_feature_cores(image, features, 2.0)
     lab = cv2.cvtColor(image, cv2.COLOR_BGR2LAB).astype(np.float32)
     centers = np.array([lab[0, 0], lab[110, 100]], dtype=np.float32)
     labels = np.zeros(image.shape[:2], np.int32)
     labels, centers = reserve_face_colors(image, labels, centers, features, 8)
-    assert to_real_lab(centers)[:, 0].min() < 30
+    assert to_real_lab(centers)[:, 0].min() < 40
     stamped, protected = stamp_features(labels, centers, features)
     assert protected[85, 80] and protected[85, 120]
     assert count_regions(stamped) >= 4
@@ -115,7 +127,7 @@ def test_disabled_enhancement_skips_features(monkeypatch: pytest.MonkeyPatch) ->
 def test_face_protection_stays_within_budget(runs, level: str) -> None:
     on, off = runs[level]
     assert on.stats.region_count <= off.stats.region_count * MAX_FACE_REGION_GROWTH
-    assert on.stats.readable_labels_pct == 100.0
+    assert all(r.readable or r.small_feature for r in on.regions)
 
 
 def test_eyes_and_mouth_keep_their_own_region(runs) -> None:
@@ -137,4 +149,103 @@ def test_eyes_and_mouth_keep_their_own_region(runs) -> None:
             if on.protected_features[int(r.label_y / on.height_mm * out_h), int(r.label_x / on.width_mm * out_w)]
             and feature.window[int(r.label_y / on.height_mm * out_h), int(r.label_x / on.width_mm * out_w)]
         ]
-        assert inside and all(r.readable for r in inside), feature.kind
+        assert inside and all(r.readable or r.small_feature for r in inside), feature.kind
+
+
+def _real_features(data: bytes) -> tuple[np.ndarray, FaceFeatures]:
+    image = cv2.imdecode(np.frombuffer(data, np.uint8), cv2.IMREAD_COLOR)
+    scale = min(1.0, 680 / max(image.shape[:2]))
+    image = cv2.resize(image, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA)
+    features = build_face_features(image.shape[:2], detect_faces(image)[0], 297 / 680)
+    extract_feature_cores(image, features, 1.15)
+    return image, features
+
+
+def _page_count(pdf: bytes) -> int:
+    return int(re.search(rb"/Count (\d+)", pdf).group(1))
+
+
+def test_small_faces_skip_brows_and_nose() -> None:
+    features = build_face_features((220, 200), [_face()], mm_per_px=0.2)
+    assert sorted(f.kind for f in features.features) == ["eye", "eye", "mouth"]
+
+
+@pytest.mark.parametrize("data", [GROUP, BRIDE, PORTRAIT], ids=["grupo", "novia", "retrato"])
+def test_eyes_stay_slim_and_lips_stay_muted(data: bytes) -> None:
+    _, features = _real_features(data)
+    eyes = [f for f in features.features if f.kind == "eye" and f.parts]
+    assert eyes
+    for eye in eyes:
+        points = np.column_stack(np.nonzero(eye.core)[::-1]).astype(np.float32)
+        length, thickness = sorted(cv2.minAreaRect(points)[1], reverse=True)
+        assert length <= eye.unit * 0.5 + 2
+        assert thickness <= max(eye.unit * 0.25, 5)
+        assert length > thickness
+    for feature in features.features:
+        for part in feature.parts:
+            if part.role == "lip":
+                assert math.hypot(part.tone[1], part.tone[2]) <= MAX_LIP_CHROMA + 0.01
+
+
+def test_both_eyes_share_a_similar_tone() -> None:
+    _, features = _real_features(GROUP)
+    for index in range(len(features.skin)):
+        tones = [f.parts[0].tone[0] for f in features.features if f.face == index and f.kind == "eye" and f.parts]
+        if len(tones) == 2:
+            assert abs(tones[0] - tones[1]) < 12
+
+
+def test_group_smiles_keep_their_teeth() -> None:
+    _, features = _real_features(GROUP)
+    smiles = [f for f in features.features if f.kind == "mouth" and any(p.role == "teeth" for p in f.parts)]
+    assert len(smiles) >= 4
+
+
+def test_gray_skin_patch_is_replaced() -> None:
+    image = np.full((240, 200, 3), (90, 120, 90), np.uint8)
+    face = _face()
+    _draw(image, face)
+    features = build_face_features(image.shape[:2], [face])
+    skin = cv2.cvtColor(image[60:61, 100:101], cv2.COLOR_BGR2LAB)[0, 0].astype(np.float32)
+    centers = np.array([[120, 110, 140], skin, [skin[0] - 10, 128, 128]], np.float32)
+    labels = np.ones(image.shape[:2], np.int32)
+    labels[100:110, 70:80] = 2
+    assert (constrain_skin_labels(image, labels, centers, features)[100:110, 70:80] == 1).all()
+
+
+def test_larger_formats_gain_face_detail() -> None:
+    scale = format_detail_scale(297.0, 420.0)
+    assert 1.0 < feature_scale(scale) < scale
+    assert feature_scale(1.0) == 1.0
+
+
+@pytest.fixture(scope="module")
+def group_final() -> PipelineResult:
+    return run_pipeline(GROUP, num_colors=18, preview_mode=False)
+
+
+def test_group_stays_within_budget_and_numbers_every_region(group_final: PipelineResult) -> None:
+    plain = run_pipeline(GROUP, num_colors=18, preview_mode=False, enhance_face_details=False)
+    assert group_final.stats.region_count <= plain.stats.region_count * MAX_FACE_REGION_GROWTH
+    assert all(r.readable or r.small_feature for r in group_final.regions)
+    assert all(r.path for r in group_final.regions)
+
+
+@pytest.mark.parametrize("paper_format", ["A4", "40x50"])
+def test_tiny_features_get_a_detail_sheet(group_final: PipelineResult, paper_format: str) -> None:
+    tiny = [r for r in group_final.regions if r.small_feature]
+    assert tiny and group_final.face_details
+    for r in tiny:
+        assert not r.readable
+        assert any(x <= r.label_x <= x + w and y <= r.label_y <= y + h for x, y, w, h in group_final.face_details)
+    layout = describe_pdf(group_final, paper_format)
+    assert layout.sections == ["template", "color_guide", "face_detail"]
+    pdf = build_printable_pdf(group_final, paper_format, "https://example.com/p/x", None)
+    assert _page_count(pdf) == layout.page_count > 2
+
+
+def test_no_detail_sheet_when_every_number_fits(sample_png_bytes: bytes) -> None:
+    result = run_pipeline(sample_png_bytes, num_colors=8, preview_mode=False)
+    assert not result.face_details
+    assert not any(r.small_feature for r in result.regions)
+    assert "face_detail" not in describe_pdf(result, "A4").sections

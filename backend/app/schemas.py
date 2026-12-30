@@ -11,7 +11,7 @@ DetailLevel = Literal["amplio", "medio", "fino"]
 PaletteStyle = Literal["fiel", "vibrante"]
 OrderIntention = Literal["self", "gift"]
 OrderPackaging = Literal["neutral"]
-PdfSection = Literal["template", "color_guide", "assembly"]
+PdfSection = Literal["template", "color_guide", "face_detail", "assembly"]
 
 
 class PaletteColor(BaseModel):
@@ -30,6 +30,8 @@ class RegionVector(BaseModel):
     label_y: float      # mm
     label_radius: float # radio máximo inscrito en mm
     readable: bool      # True si el número cabe cómodo
+    # Rasgo facial diminuto: su número va en la hoja de detalle de los rostros.
+    small_feature: bool | None = None
 
 
 class PipelineStats(BaseModel):

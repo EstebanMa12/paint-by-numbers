@@ -139,6 +139,13 @@ export function DeliveryPage({
           title: 'Guía de colores',
           detail: `1 hoja ${canvas ? `de ${paper}` : paper} · ${colors} numerados`,
         }
+      case 'face_detail': {
+        const extra = pages - (sections.length - 1)
+        return {
+          title: 'Detalle de los rostros',
+          detail: `${extra} ${extra === 1 ? 'hoja' : 'hojas'} ${canvas ? `de ${paper}` : paper} · Rostros ampliados con sus números`,
+        }
+      }
       case 'assembly':
         return { title: 'Hojas de unión', detail: 'Mapa para unir las hojas de tu plantilla' }
       default: {
@@ -394,6 +401,7 @@ export function DeliveryPage({
                           ))}
                         </span>
                       ) : null}
+                      {section === 'face_detail' ? <Icon name="user" size={22} /> : null}
                       {section === 'assembly' ? <Icon name="grid" size={22} /> : null}
                     </span>
                     <span className="delivery-file-text">

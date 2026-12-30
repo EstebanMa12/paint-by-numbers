@@ -21,18 +21,20 @@ function RegionLabelComponent({
   pxPerMm,
   highContrast,
 }: RegionLabelProps) {
+  const smallFeature = Boolean(region.small_feature)
   if (
     !shouldShowRegionLabel(
       region.readable,
       region.label_radius,
       region.color_index,
       formatScale,
+      smallFeature ? { active, pxPerMm } : undefined,
     )
   ) {
     return null
   }
 
-  const size = screenLabelSizeMm(region.label_radius, formatScale, pxPerMm, active)
+  const size = screenLabelSizeMm(region.label_radius, formatScale, pxPerMm, active, smallFeature)
   const outlined = highContrast && !painted
   const style = outlined
     ? {
@@ -50,7 +52,15 @@ function RegionLabelComponent({
           strokeLinejoin: 'round' as const,
           paintOrder: 'stroke',
         }
-      : { fill }
+      : smallFeature
+        ? {
+            fill,
+            stroke: 'var(--color-canvas-ink-light)',
+            strokeWidth: size * 0.25,
+            strokeLinejoin: 'round' as const,
+            paintOrder: 'stroke',
+          }
+        : { fill }
 
   return (
     <text

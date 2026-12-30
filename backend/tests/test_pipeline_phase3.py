@@ -62,7 +62,7 @@ def test_generate_keeps_readable_labels_and_saves_boundary_paths(
         unread = [
             region
             for region in regions
-            if (not region["readable"]) or region["color_index"] < 1
+            if (not region["readable"] and not region.get("small_feature")) or region["color_index"] < 1
         ]
         assert unread == [], f"Quedaron regiones sin número legible: {unread[:5]}"
         assert payload["stats"]["readable_labels_pct"] == 100.0

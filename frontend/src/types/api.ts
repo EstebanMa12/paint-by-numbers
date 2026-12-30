@@ -21,6 +21,7 @@ export type RegionVector = {
   label_y: number
   label_radius: number
   readable: boolean
+  small_feature?: boolean | null
 }
 
 export type PipelineStats = {
@@ -75,7 +76,7 @@ export type PreviewResponse = {
   flat_png_b64?: string | null
 }
 
-export type PdfSection = 'template' | 'color_guide' | 'assembly'
+export type PdfSection = 'template' | 'color_guide' | 'face_detail' | 'assembly'
 
 export type PdfLayout = {
   sections: PdfSection[]

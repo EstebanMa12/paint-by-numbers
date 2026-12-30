@@ -84,6 +84,7 @@ def render_simulation(
     label_map: np.ndarray,
     centers_bgr: np.ndarray,
     protected: np.ndarray | None = None,
+    faces: np.ndarray | None = None,
 ) -> np.ndarray:
     """Pinta las zonas con bordes suaves y una textura sutil de pincel.
 
@@ -96,6 +97,14 @@ def render_simulation(
     unit = max(labels.shape) / REFERENCE_SIDE
 
     rounded, neighbor, share = _round_edges(labels, colors, max(0.8, 1.5 * unit))
+    face_mix = None
+    if faces is not None and faces.any():
+        # Dentro de los rostros se suaviza menos para no perder la expresión.
+        f_rounded, f_neighbor, f_share = _round_edges(labels, colors, max(0.6, 0.8 * unit))
+        rounded = np.where(faces, f_rounded, rounded)
+        neighbor = np.where(faces, f_neighbor, neighbor)
+        share = np.where(faces, f_share, share)
+        face_mix = cv2.GaussianBlur(faces.astype(np.float32), (0, 0), max(1.0, 4 * unit))
     if protected is not None and protected.any():
         # Ojos y boca conservan su forma exacta.
         keep = cv2.dilate(protected.astype(np.uint8), np.ones((3, 3), np.uint8)).astype(bool)
@@ -107,6 +116,8 @@ def render_simulation(
     contrast = np.abs(diff).max(axis=2)
     # Los tonos cercanos se funden con suavidad; los contrastes altos solo se suavizan.
     soft = np.clip((90.0 - contrast) / 50.0, 0.0, 1.0)
+    if face_mix is not None:
+        soft = soft * (1.0 - 0.6 * face_mix)
     crisp = np.clip((share - 0.5 + 0.22 / max(unit, 0.7)) * max(unit, 0.7) / 0.22, 0.0, 1.0) * 0.5
     mix = crisp + (share - crisp) * soft
     mix = np.where(share < 0.02, 0.0, mix)
@@ -117,5 +128,7 @@ def render_simulation(
     # En tonos muy oscuros o muy claros la textura se atenúa.
     light = base.mean(axis=2)
     gain = np.clip(np.minimum(light, 255.0 - light) / 40.0, 0.35, 1.0)
+    if face_mix is not None:
+        gain = gain * (1.0 - 0.7 * face_mix)
     painted += np.round(texture * gain * TEXTURE_AMPLITUDE)[:, :, None]
     return np.clip(np.rint(painted), 0, 255).astype(np.uint8)

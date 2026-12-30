@@ -64,6 +64,16 @@ def test_protected_features_keep_their_shape() -> None:
     assert (out[labels == 1].mean(axis=1) < 100).all()
 
 
+def test_faces_get_less_texture() -> None:
+    labels = np.zeros((300, 300), np.int32)
+    palette = np.array([[120, 130, 140]], np.uint8)
+    faces = np.zeros(labels.shape, bool)
+    faces[100:200, 100:200] = True
+    plain = render_simulation(labels, palette)[120:180, 120:180, 0].astype(float)
+    soft = render_simulation(labels, palette, faces=faces)[120:180, 120:180, 0].astype(float)
+    assert soft.std() < plain.std() * 0.7
+
+
 def _decode(data: str) -> np.ndarray:
     return cv2.imdecode(np.frombuffer(base64.b64decode(data), np.uint8), cv2.IMREAD_COLOR)
 
