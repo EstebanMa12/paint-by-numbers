@@ -575,6 +575,10 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
+.segmented-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
 .segmented-orientation {
   grid-template-columns: 0.75fr 1fr 1.15fr;
 }
@@ -847,6 +851,76 @@
   color: var(--color-text-muted);
   font-size: 12px;
   white-space: nowrap;
+}
+
+.studio-zoom:has(.studio-frame-toggle) {
+  width: max-content;
+}
+
+.studio-frame-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.studio-frame-toggle[aria-pressed='true'] {
+  background: var(--color-primary-soft);
+  color: var(--color-primary);
+  font-weight: 600;
+}
+
+.studio-stage.is-wall {
+  background:
+    radial-gradient(ellipse at 50% 0%, var(--color-surface), transparent 70%),
+    var(--color-surface-subtle);
+}
+
+.studio-artboard.is-mockup-paper {
+  --mockup-shade: color-mix(in srgb, var(--shadow-color) 28%, transparent);
+  border: solid var(--color-canvas-ink);
+  border-radius: 2px;
+  background: var(--color-canvas);
+  box-shadow:
+    inset 0 2px 5px var(--mockup-shade),
+    0 14px 28px -8px var(--mockup-shade),
+    0 3px 6px var(--color-shade);
+}
+
+.studio-artboard.is-mockup-paper .studio-artboard-image {
+  box-shadow: 0 0 0 1px var(--color-swatch-border);
+}
+
+.studio-artboard.is-mockup-paper .studio-single-image {
+  border-radius: 0;
+}
+
+.studio-artboard.is-mockup-canvas {
+  background: transparent;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.studio-artboard .kit-canvas.is-framed {
+  --mockup-edge: color-mix(in srgb, var(--color-canvas-fallback) 75%, var(--color-canvas-ink));
+  --mockup-shade: color-mix(in srgb, var(--shadow-color) 32%, transparent);
+  border-radius: 2px;
+  box-shadow:
+    2px 2px 0 var(--mockup-edge),
+    4px 4px 0 var(--mockup-edge),
+    6px 6px 0 var(--mockup-edge),
+    8px 8px 0 var(--mockup-edge),
+    14px 18px 28px -4px var(--mockup-shade),
+    var(--shadow-lg);
+}
+
+.studio-artboard .kit-canvas.is-framed::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(135deg, var(--color-canvas-veil), transparent 45%, var(--color-shade));
+  box-shadow: inset 0 0 0 1px var(--color-swatch-border);
+  pointer-events: none;
 }
 
 .studio-loading {
@@ -1639,6 +1713,19 @@
 
   .studio-zoom {
     bottom: 8px;
+    width: max-content;
+  }
+
+  .studio-zoom:has(.studio-frame-toggle) {
+    padding: 3px 4px;
+  }
+
+  .studio-zoom:has(.studio-frame-toggle) .zoom-fit {
+    padding: 0 7px;
+  }
+
+  .studio-zoom:has(.studio-frame-toggle) .studio-zoom-value {
+    min-width: 40px;
   }
 
   .studio-loading {

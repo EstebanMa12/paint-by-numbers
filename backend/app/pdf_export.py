@@ -12,7 +12,7 @@ from reportlab.pdfgen import canvas
 from app.colors import color_name
 from app.config import is_public_host
 from app.formats import CANVAS_SAFE_MARGIN_MM, is_canvas_format
-from app.pipeline import PipelineResult, format_detail_scale
+from app.pipeline import FACE_READABLE_RADIUS_MM, PipelineResult, format_detail_scale
 from app.schemas import PaperFormat, PaletteColor, PdfLayout
 from app.theme import THEME
 
@@ -126,7 +126,10 @@ def _draw_template(
     for r in result.regions:
         if not r.readable:
             continue
-        font_mm = max(min_font_mm, min(max_font_mm, r.label_radius * 0.92))
+        floor_mm = min_font_mm
+        if r.label_radius < FACE_READABLE_RADIUS_MM * format_scale:
+            floor_mm = 1.05 * format_scale
+        font_mm = max(floor_mm, min(max_font_mm, r.label_radius * 0.92))
         font_size = font_mm * scale_pt
         c.setFont("Helvetica", font_size)
         lx = offset_x + r.label_x * scale_pt

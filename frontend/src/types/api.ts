@@ -72,6 +72,7 @@ export type PreviewResponse = {
   simulated_png_b64: string
   template_png_b64: string
   analysis?: ImageAnalysis | null
+  flat_png_b64?: string | null
 }
 
 export type PdfSection = 'template' | 'color_guide' | 'assembly'
@@ -117,6 +118,8 @@ export type StudioParams = {
   detail_level: DetailLevel
   palette_style: PaletteStyle
   enhance_faces: boolean
+  /** Área mínima en mm² de referencia A4; null usa la del nivel. */
+  min_region_mm2: number | null
   crop: CropBox | null
 }
 
@@ -165,7 +168,15 @@ export const DEFAULT_STUDIO_PARAMS: StudioParams = {
   detail_level: 'medio',
   palette_style: 'fiel',
   enhance_faces: true,
+  min_region_mm2: null,
   crop: null,
+}
+
+/** Debe coincidir con DETAIL_RULES de backend/app/difficulty.py. */
+export const MIN_REGION_MM2: Record<DetailLevel, number> = {
+  amplio: 60,
+  medio: 30,
+  fino: 12,
 }
 
 export const NUM_COLORS_MIN = 6

@@ -8,9 +8,9 @@ from app.schemas import DetailLevel
 
 # pasadas de mayoría, ventana mm, ancho de franjas a reducir mm, contraste máximo
 SMOOTH_RULES: dict[DetailLevel, tuple[int, float, float, float]] = {
-    "amplio": (2, 2.6, 3.4, 36.0),
-    "medio": (2, 1.9, 2.6, 30.0),
-    "fino": (1, 1.1, 1.3, 22.0),
+    "amplio": (2, 3.2, 4.0, 32.0),
+    "medio": (2, 2.4, 3.2, 32.0),
+    "fino": (1, 1.3, 1.6, 24.0),
 }
 
 
@@ -107,14 +107,18 @@ def _reduce_thin_strips(
     # Procesar componentes de cada color para conservar detalles de alto contraste.
     for color_value in np.unique(labels[thin]):
         color = int(color_value)
+        full = (labels == color) & thin
+        ox, oy, ow, oh = cv2.boundingRect(full.view(np.uint8))
         count, comp, stats, _ = cv2.connectedComponentsWithStats(
-            ((labels == color) & thin).astype(np.uint8), connectivity=4
+            full[oy : oy + oh, ox : ox + ow].view(np.uint8), connectivity=4
         )
+        comp = np.pad(comp, 1)
+        row = distances[color]
         for cid in range(1, count):
-            x, y, bw, bh, _ = (int(v) for v in stats[cid])
-            x0, y0 = max(0, x - 1), max(0, y - 1)
-            x1, y1 = min(w, x + bw + 1), min(h, y + bh + 1)
-            component = comp[y0:y1, x0:x1] == cid
+            x, y, bw, bh, _ = stats[cid].tolist()
+            x0, y0 = max(0, ox + x - 1), max(0, oy + y - 1)
+            x1, y1 = min(w, ox + x + bw + 1), min(h, oy + y + bh + 1)
+            component = comp[y0 - oy + 1 : y1 - oy + 1, x0 - ox + 1 : x1 - ox + 1] == cid
             crop = labels[y0:y1, x0:x1]
 
             neighbors = np.zeros_like(component)
@@ -132,7 +136,7 @@ def _reduce_thin_strips(
             histogram = np.bincount(neighbor_colors, minlength=len(distances))
             values = np.flatnonzero(histogram)
             counts = histogram[values]
-            dist = distances[color, values]
+            dist = row[values]
             similar = dist <= max_contrast
             if not similar.any():
                 continue
@@ -172,7 +176,11 @@ def smooth_labels(
         x1 = min(label_map.shape[1], x + bw + pad)
         y1 = min(label_map.shape[0], y + bh + pad)
         detail = label_map[y0:y1, x0:x1].astype(np.int32, copy=True)
-        detail = _majority_pass(detail, distances, 3, 18.0)
+        # La piel se suaviza a medias; ojos y boca se fijan después como zonas propias.
+        detail = _majority_pass(detail, distances, _kernel_size(window_mm * 0.5, px_per_mm), 20.0)
+        detail = _reduce_thin_strips(
+            detail, distances, _kernel_size(strip_mm * 0.5, px_per_mm), 20.0
+        )
         mask = faces[y0:y1, x0:x1]
         result[y0:y1, x0:x1][mask] = detail[mask]
 

@@ -10,7 +10,7 @@ type TemplateHighlightProps = {
   color: PaletteColor
 }
 
-/** Resalta sobre la plantilla las zonas que en la simulación tienen el color elegido. */
+/** Resalta sobre la plantilla las zonas que en el mapa de colores planos tienen el color elegido. */
 export function TemplateHighlight({ simulatedB64, color }: TemplateHighlightProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const [pixels, setPixels] = useState<Pixels | null>(null)

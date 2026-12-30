@@ -78,6 +78,8 @@ class PreviewResponse(BaseModel):
     simulated_png_b64: str
     template_png_b64: str
     analysis: ImageAnalysis | None = None
+    # Colores exactos de la paleta por zona, para resaltarlas en la plantilla.
+    flat_png_b64: str | None = None
     
 class ProjectPayload(BaseModel):
     project_id: str

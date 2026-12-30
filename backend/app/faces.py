@@ -207,7 +207,7 @@ def enhance_faces(
         sigma = max(1.0, f.w * 0.075)
         base = cv2.GaussianBlur(enhanced_l, (0, 0), sigma)
         detail = enhanced_l - base
-        amount = 0.85 if f.w < 100 else 0.45
+        amount = 0.75 if f.w < 100 else 0.4
         enhanced_l = enhanced_l + amount * np.clip(detail, -22, 22)
         lab[:, :, 0] = np.clip(enhanced_l, 0, 100)
 
@@ -219,8 +219,20 @@ def enhance_faces(
 
         rgb = cv2.cvtColor(lab, cv2.COLOR_LAB2BGR)
         enhanced = np.clip(np.round(rgb * 255.0), 0, 255).astype(np.uint8)
-        # Filtro suave que conserva bordes de ojos, nariz y boca.
-        enhanced = cv2.bilateralFilter(enhanced, d=3, sigmaColor=14, sigmaSpace=3)
+        # Piel más pareja y, sobre ojos y boca, un filtro que conserva bordes.
+        crisp = cv2.bilateralFilter(enhanced, d=3, sigmaColor=14, sigmaSpace=3)
+        d = int(np.clip(round(f.w * 0.06), 5, 11))
+        enhanced = cv2.bilateralFilter(enhanced, d=d, sigmaColor=20, sigmaSpace=d)
+        if f.landmarks is not None and len(f.landmarks) >= 5:
+            pts = f.landmarks - np.array([x0, y0], dtype=np.float32)
+            span = max(4.0, float(np.hypot(*(pts[1] - pts[0]))))
+            keep = np.zeros(mask.shape, dtype=np.float32)
+            for cx, cy in pts[:2]:
+                cv2.ellipse(keep, (int(cx), int(cy)), (int(span * 0.4), int(span * 0.26)), 0, 0, 360, 1.0, -1)
+            mx, my = (pts[3] + pts[4]) / 2
+            cv2.ellipse(keep, (int(mx), int(my)), (int(span * 0.6), int(span * 0.34)), 0, 0, 360, 1.0, -1)
+            keep = cv2.GaussianBlur(keep, (0, 0), max(0.8, span * 0.06))[:, :, None]
+            enhanced = np.round(enhanced * (1 - keep) + crisp * keep).astype(np.uint8)
 
         alpha = cv2.GaussianBlur(mask.astype(np.float32), (0, 0), max(0.8, f.w * 0.035))
         alpha = np.where(mask, np.maximum(alpha, 0.85), alpha * 0.5)[:, :, None]
