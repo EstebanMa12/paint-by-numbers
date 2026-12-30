@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+
+<html class="light" lang="es"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>v4 · Solicita tu kit físico — Paint by Numbers</title>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script id="tailwind-config">
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          colors: {
+            "primary": "#2355D6",
+            "background-light": "#f6f6f8",
+            "background-dark": "#121620",
+          },
+          fontFamily: {
+            "display": ["Public Sans"]
+          },
+          borderRadius: {"DEFAULT": "0.5rem", "lg": "1rem", "xl": "1.5rem", "full": "9999px"},
+        },
+      },
+    }
+  </script>
+<link href="https://fonts.googleapis.com" rel="preconnect"/>
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400..700;1,9..40,400..700&amp;family=Plus+Jakarta+Sans:wght@500;600;700;800&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<style>
+    body {
+      font-family: 'DM Sans', sans-serif;
+      background-color: #F8F9FB;
+      color: #181C24;
+    }
+    .font-heading {
+      font-family: 'Plus Jakarta Sans', sans-serif;
+    }
+    .material-symbols-outlined {
+      font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+    }
+  </style>
+</head>
+<body class="min-h-screen w-full overflow-hidden bg-[#F8F9FB] text-[#181C24] antialiased">
+<!-- Background Studio Workspace (Softly blurred and dimmed) -->
+<div aria-hidden="true" class="fixed inset-0 flex flex-col pointer-events-none select-none filter blur-[3px] opacity-65 transition-all duration-300">
+<!-- TopNavBar -->
+<header class="flex items-center justify-between w-full px-4 h-[60px] bg-white border-b border-[#E2E6EE]">
+<div class="flex items-center gap-6">
+<span class="font-heading text-lg font-bold text-[#181C24] tracking-tight">Estudio Creativo</span>
+<nav class="hidden md:flex items-center gap-1 bg-[#F1F3F7] p-1 rounded-lg">
+<span class="px-3 py-1.5 text-sm text-[#555E6D] font-medium rounded-lg">Comparar</span>
+<span class="px-3 py-1.5 text-sm text-primary font-semibold bg-white rounded-lg shadow-sm">Simulación</span>
+<span class="px-3 py-1.5 text-sm text-[#555E6D] font-medium rounded-lg">Plantilla</span>
+</nav>
+</div>
+<div class="flex items-center gap-3">
+<span class="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium text-[#555E6D] rounded-[10px]">
+<span class="material-symbols-outlined text-[18px]">photo_library</span>
+<span>Cambiar foto</span>
+</span>
+<span class="inline-flex items-center px-4 py-2 text-sm font-semibold text-white bg-primary rounded-[10px]">
+          Crear mi plantilla
+        </span>
+</div>
+</header>
+<!-- Studio Body -->
+<div class="flex flex-1 overflow-hidden">
+<!-- SideNavBar -->
+<aside class="hidden md:flex flex-col justify-between w-[300px] h-full p-4 bg-white border-r border-[#E2E6EE]">
+<div class="space-y-6">
+<div class="flex items-center gap-3 p-2 rounded-[12px] bg-[#F8F9FB]">
+<img class="w-11 h-11 rounded-lg object-cover border border-[#E2E6EE]" data-alt="A bright, clean studio photograph of a golden retriever sitting in a sunlit living room with soft neutral tones, natural window light, and a warm welcoming atmosphere, styled for a modern light-mode creative studio." src="https://lh3.googleusercontent.com/aida-public/AB6AXuD3WvM1xhCX1QXVcwEWykjYIpv92CybrvT-JLNLWWPG6SxJn2Qcp6zMdusZm0Z2U2c_H5EsOm-nGPwnpAaQGgsX7Ph7CG4Jwdzu6T1f14uXcNn3ORJ90tWbsCvbI9yAWny3iqOekC_tatFcEauDrEJbGdvVmsul1XVmP6ux7ekDWbvG9XkZkp6jmvv7E03MiRYXUaAmHEGPQlwiUN2H_vqqL6vi6v-IUrKMBjxOHN-pR-ail_OCLXBRlDTn_Aza"/>
+<div>
+<p class="font-heading text-base font-bold text-[#181C24] leading-tight">Estudio Creativo</p>
+<p class="text-xs text-[#555E6D]">Personaliza tu cuadro</p>
+</div>
+</div>
+<nav class="space-y-1">
+<div class="flex items-center gap-3 py-2.5 pl-3 text-sm text-primary font-semibold border-l-2 border-primary">
+<span class="material-symbols-outlined text-[20px]">tune</span>
+<span>Ajustes</span>
+</div>
+<div class="flex items-center gap-3 py-2.5 pl-3 text-sm text-[#555E6D]">
+<span class="material-symbols-outlined text-[20px]">palette</span>
+<span>Colores</span>
+</div>
+<div class="flex items-center gap-3 py-2.5 pl-3 text-sm text-[#555E6D]">
+<span class="material-symbols-outlined text-[20px]">aspect_ratio</span>
+<span>Tamaño</span>
+</div>
+</nav>
+</div>
+<div class="pt-4 border-t border-[#E2E6EE]">
+<div class="w-full py-2.5 text-center text-sm font-semibold text-white bg-primary rounded-[10px]">
+            Crear mi plantilla
+          </div>
+</div>
+</aside>
+<!-- Main Gallery Canvas -->
+<main class="flex-1 flex items-center justify-center p-10 bg-[#F8F9FB]">
+<div class="relative bg-white p-6 rounded-[12px] shadow-[0_20px_50px_rgba(24,28,36,0.08)] border border-[#E2E6EE] max-w-lg w-full">
+<img class="w-full h-[380px] object-cover rounded-lg" data-alt="A clean, modern Paint by Numbers canvas simulation of a golden retriever portrait in a bright minimalist gallery setting, rendered with crisp numbered color regions in warm cobalt, sunflower, and soft neutral tones under even studio lighting." src="https://lh3.googleusercontent.com/aida-public/AB6AXuDG3fDoL0CTXHGefosczc1vGCQiDa3_mgAjrdBUTpBxrcBpDSywSN1t2uwU7wtDENrbE5jbcdcSXr0gKwaxUFVfJQcp1ite49LncHQzvVqHzdvEjx7jwNGqpTUvan89yudUHxMSLfPtoZnX_H66ZOxhg1JQ-ong0g4UyZQWiiY3aJlhvOKHiGCwP1-ymKJ95r53BXRhxVfG92_GJmDt7mSpX4XEA92nsgcHwsl55n34QSOr8oDzHlG8jegNH6fN"/>
+</div>
+</main>
+</div>
+</div>
+<!-- Dimmed Backdrop -->
+<div class="fixed inset-0 bg-[#181C24]/35 backdrop-blur-[2px] flex items-center justify-center p-4 sm:p-6 z-50 overflow-y-auto">
+<!-- Centered Modal Card -->
+<div aria-labelledby="modal-title" aria-modal="true" class="relative w-full max-w-[600px] bg-white rounded-[20px] border border-[#E2E6EE] shadow-[0_24px_60px_rgba(24,28,36,0.16)] p-6 sm:p-8 my-auto" role="dialog">
+<!-- Close X Button -->
+<button aria-label="Cerrar ventana" class="absolute top-5 right-5 w-9 h-9 flex items-center justify-center rounded-full text-[#555E6D] hover:text-[#181C24] hover:bg-[#F1F3F7] transition-colors" type="button">
+<span class="material-symbols-outlined text-[20px]">close</span>
+</button>
+<!-- Header -->
+<div class="pr-8">
+<h1 class="font-heading text-[22px] sm:text-[24px] font-bold text-[#181C24] tracking-tight leading-snug" id="modal-title">
+          Solicita tu kit físico
+        </h1>
+<div class="mt-3 inline-flex items-center px-3.5 py-1.5 rounded-full bg-[#EEF2FF] text-[#2355D6] text-[13px] font-medium">
+          Lienzo 40 × 50 cm · En bastidor · 24 colores · Empaque neutro · Envío nacional
+        </div>
+</div>
+<!-- Order Form -->
+<form class="mt-6 space-y-4" id="kit-order-form" novalidate="">
+<!-- 1. Nombre completo -->
+<div>
+<label class="block text-[14px] font-medium text-[#181C24] mb-1.5" for="full-name">
+            Nombre completo
+          </label>
+<input class="w-full h-11 px-3.5 rounded-[12px] border border-[#E2E6EE] bg-white text-[15px] text-[#181C24] placeholder-[#555E6D]/75 focus:outline-none focus:border-[#2355D6] focus:ring-2 focus:ring-[#2355D6]/15 transition-all" id="full-name" name="fullName" placeholder="Ej. Camila Torres" required="" type="text"/>
+</div>
+<!-- 2. Correo electrónico -->
+<div>
+<label class="block text-[14px] font-medium text-[#181C24] mb-1.5" for="email">
+            Correo electrónico
+          </label>
+<input class="w-full h-11 px-3.5 rounded-[12px] border border-[#E2E6EE] bg-white text-[15px] text-[#181C24] placeholder-[#555E6D]/75 focus:outline-none focus:border-[#2355D6] focus:ring-2 focus:ring-[#2355D6]/15 transition-all" id="email" name="email" placeholder="camila@correo.com" required="" type="email"/>
+</div>
+<!-- 3. WhatsApp -->
+<div>
+<label class="block text-[14px] font-medium text-[#181C24] mb-1.5" for="whatsapp">
+            WhatsApp
+          </label>
+<div class="flex items-center h-11 rounded-[12px] border border-[#E2E6EE] bg-white focus-within:border-[#2355D6] focus-within:ring-2 focus-within:ring-[#2355D6]/15 transition-all overflow-hidden">
+<span class="inline-flex items-center justify-center h-full px-3.5 bg-[#F1F3F7] text-[#181C24] text-[14px] font-medium border-r border-[#E2E6EE] select-none">
+              +57
+            </span>
+<input class="flex-1 h-full px-3.5 border-0 bg-transparent text-[15px] text-[#181C24] placeholder-[#555E6D]/75 focus:outline-none focus:ring-0" id="whatsapp" name="whatsapp" placeholder="300 123 4567" required="" type="tel"/>
+</div>
+</div>
+<!-- 4. Two-column row: Ciudad | Dirección de entrega -->
+<div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+<div>
+<label class="block text-[14px] font-medium text-[#181C24] mb-1.5" for="city">
+              Ciudad
+            </label>
+<input class="w-full h-11 px-3.5 rounded-[12px] border border-[#E2E6EE] bg-white text-[15px] text-[#181C24] placeholder-[#555E6D]/75 focus:outline-none focus:border-[#2355D6] focus:ring-2 focus:ring-[#2355D6]/15 transition-all" id="city" name="city" placeholder="Medellín" required="" type="text"/>
+</div>
+<div>
+<label class="block text-[14px] font-medium text-[#181C24] mb-1.5" for="address">
+              Dirección de entrega
+            </label>
+<input class="w-full h-11 px-3.5 rounded-[12px] border border-[#E2E6EE] bg-white text-[15px] text-[#181C24] placeholder-[#555E6D]/75 focus:outline-none focus:border-[#2355D6] focus:ring-2 focus:ring-[#2355D6]/15 transition-all" id="address" name="address" placeholder="Cra 43A # 14-20, Apto 502" required="" type="text"/>
+</div>
+</div>
+<!-- Uso: regalo -->
+<div class="rounded-[12px] border border-[#E2E6EE] bg-[#F8F9FB] p-3.5">
+<div class="flex items-center justify-between gap-3 mb-2.5">
+<span class="text-[14px] font-medium text-[#181C24]">¿Para quién es?</span>
+<div class="inline-flex bg-white border border-[#E2E6EE] p-0.5 rounded-full" role="radiogroup" aria-label="¿Para quién es?">
+<button class="h-9 px-3.5 rounded-full text-[13px] font-medium text-[#555E6D]" type="button" role="radio" aria-checked="false">Para mí</button>
+<button class="h-9 px-3.5 rounded-full text-[13px] font-semibold bg-[#2355D6] text-white flex items-center gap-1" type="button" role="radio" aria-checked="true"><span class="material-symbols-outlined text-[15px]">redeem</span>Es un regalo</button>
+</div>
+</div>
+<label class="block text-[13px] font-medium text-[#181C24] mb-1.5" for="gift-message">Mensaje para la tarjeta de regalo <span class="text-[#555E6D] font-normal">(opcional)</span></label>
+<textarea class="w-full px-3.5 py-2.5 rounded-[12px] border border-[#E2E6EE] bg-white text-[14px] text-[#181C24] placeholder-[#555E6D]/75 focus:outline-none focus:border-[#2355D6] focus:ring-2 focus:ring-[#2355D6]/15" id="gift-message" name="giftMessage" rows="2" maxlength="160" placeholder="Ej. ¡Feliz cumpleaños, mamá! Con amor, Camila"></textarea>
+<p class="mt-1 text-[12px] text-[#555E6D]">Lo imprimimos en una tarjeta dentro del empaque neutro.</p>
+</div>
+<!-- Mandatory data consent checkbox -->
+<div class="pt-1">
+<label class="flex items-start gap-3 cursor-pointer group" for="consent">
+<input class="mt-0.5 w-[18px] h-[18px] rounded-[5px] border-[#E2E6EE] text-[#2355D6] focus:ring-[#2355D6]/25 focus:ring-offset-0 cursor-pointer" id="consent" name="consent" required="" type="checkbox"/>
+<span class="text-[13px] leading-[1.45] text-[#555E6D] group-hover:text-[#181C24] transition-colors">
+              Autorizo el tratamiento de mis datos personales y mi foto para gestionar este pedido, según la <a class="text-[#2355D6] underline underline-offset-2 hover:text-[#1A43B0]" href="#">Política de privacidad</a> (Ley 1581).
+            </span>
+</label>
+</div>
+<!-- Reassuring subtle info line -->
+<div class="flex items-center gap-2.5 px-3.5 py-2.5 rounded-[12px] bg-[#F8F9FB] border border-[#E2E6EE]/80 text-[13px] text-[#555E6D]">
+<span class="material-symbols-outlined text-[18px] text-[#2355D6] shrink-0">verified_user</span>
+<span>Sin pago en línea todavía. Te escribimos por WhatsApp para confirmar el precio y el envío.</span>
+</div>
+<!-- Footer Buttons -->
+<div class="pt-2 flex items-center justify-between gap-3">
+<button class="h-12 px-5 rounded-[10px] border border-[#E2E6EE] bg-white text-[15px] font-semibold text-[#181C24] hover:bg-[#F1F3F7] active:scale-[0.99] transition-all" type="button">
+            Volver
+          </button>
+<button class="flex-1 sm:flex-none sm:min-w-[200px] h-12 px-6 rounded-[10px] bg-[#2355D6] hover:bg-[#1A43B0] text-[15px] font-semibold text-white shadow-sm active:scale-[0.99] transition-all" id="submit-btn" type="submit">
+            Enviar solicitud
+          </button>
+</div>
+</form>
+</div>
+</div>
+<script>
+    const form = document.getElementById('kit-order-form');
+    const submitBtn = document.getElementById('submit-btn');
+
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      if (!form.checkValidity()) {
+        form.reportValidity();
+        return;
+      }
+      submitBtn.textContent = 'Solicitud enviada';
+      submitBtn.classList.remove('bg-[#2355D6]', 'hover:bg-[#1A43B0]');
+      submitBtn.classList.add('bg-[#16803C]');
+      submitBtn.disabled = true;
+    });
+  </script>
+</body></html>
