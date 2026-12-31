@@ -7,6 +7,7 @@ import type { PaletteColor, PaperFormat, PreviewResponse } from '../../types/api
 import { Icon } from '../Icon'
 import { CompareSlider } from './CompareSlider'
 import { TemplateHighlight } from './TemplateHighlight'
+import '../../styles/kit.css'
 
 export type ViewMode = 'compare' | 'simulated' | 'template'
 
@@ -95,6 +96,23 @@ export function ViewSwitch({
   )
 }
 
+type Mockup = 'paper' | 'canvas'
+
+function frameInsets(mockup: Mockup | null, compact: boolean): { molding: number; mat: number } {
+  switch (mockup) {
+    case null:
+      return { molding: 0, mat: compact ? 6 : 12 }
+    case 'paper':
+      return compact ? { molding: 8, mat: 14 } : { molding: 14, mat: 28 }
+    case 'canvas':
+      return { molding: 0, mat: 0 }
+    default: {
+      const exhaustive: never = mockup
+      return exhaustive
+    }
+  }
+}
+
 function clampZoom(value: number): number {
   return Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, Math.round(value * 100) / 100))
 }
@@ -124,6 +142,7 @@ export function PreviewViewer({
   const [originalRatio, setOriginalRatio] = useState<{ url: string; ratio: number } | null>(null)
   const [splitPct, setSplitPct] = useState(50)
   const [draggingFile, setDraggingFile] = useState(false)
+  const [framed, setFramed] = useState(false)
   const panRef = useRef<{
     id: number
     x: number
@@ -178,14 +197,18 @@ export function PreviewViewer({
       : 210 / 297
 
   const compact = stageSize.width < 520
-  const frame = compact ? 6 : 12
-  const topSpace = compact ? 12 : 24
-  const bottomSpace = compact ? 64 : 76
-  const sideSpace = compact ? 16 : 32
-  const availableWidth = Math.max(80, stageSize.width - sideSpace * 2 - frame * 2)
+  const onCanvas = isCanvasFormat(paperFormat)
+  const canFrame = viewMode === 'simulated' && preview !== null && !previewError
+  const mockup: Mockup | null = canFrame && framed ? (onCanvas ? 'canvas' : 'paper') : null
+  const { molding, mat: frame } = frameInsets(mockup, compact)
+  const wall = mockup ? (compact ? 8 : 20) : 0
+  const topSpace = (compact ? 12 : 24) + wall
+  const bottomSpace = (compact ? 64 : 76) + wall
+  const sideSpace = (compact ? 16 : 32) + wall
+  const availableWidth = Math.max(80, stageSize.width - (sideSpace + frame + molding) * 2)
   const availableHeight = Math.max(
     80,
-    stageSize.height - topSpace - bottomSpace - frame * 2,
+    stageSize.height - topSpace - bottomSpace - (frame + molding) * 2,
   )
   const fittedWidth = Math.min(availableWidth, availableHeight * ratio)
   const imageWidth = fittedWidth * zoom
@@ -297,7 +320,7 @@ export function PreviewViewer({
 
       <div
         ref={stageRef}
-        className={`studio-stage${zoom > 1 ? ' is-zoomed' : ''}`}
+        className={`studio-stage${zoom > 1 ? ' is-zoomed' : ''}${mockup ? ' is-wall' : ''}`}
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerEnd}
@@ -310,9 +333,12 @@ export function PreviewViewer({
               padding: `${topSpace}px ${sideSpace}px ${bottomSpace}px`,
             }}
           >
-            <div className="studio-artboard" style={{ padding: frame }}>
+            <div
+              className={`studio-artboard${mockup ? ` is-mockup-${mockup}` : ''}`}
+              style={{ padding: frame, borderWidth: molding }}
+            >
               <div
-                className="studio-artboard-image"
+                className={`studio-artboard-image${mockup === 'canvas' ? ' kit-canvas is-framed' : ''}`}
                 style={{
                   width: imageWidth,
                   height: imageHeight,
@@ -332,20 +358,27 @@ export function PreviewViewer({
                   />
                 ) : (
                   <img
-                    className="studio-single-image"
+                    className={mockup === 'canvas' ? 'kit-canvas-sim' : 'studio-single-image'}
                     src={src}
                     alt={
                       !preview
                         ? 'Foto original'
                         : viewMode === 'template'
                           ? 'Plantilla numerada'
-                          : 'Así se verá pintado'
+                          : mockup === 'canvas'
+                            ? 'Así se vería tu lienzo colgado'
+                            : mockup === 'paper'
+                              ? 'Así se vería tu obra enmarcada'
+                              : 'Así se verá pintado'
                     }
                     draggable={false}
                   />
                 )}
                 {highlighted && preview ? (
-                  <TemplateHighlight simulatedB64={preview.simulated_png_b64} color={highlighted} />
+                  <TemplateHighlight
+                    simulatedB64={preview.flat_png_b64 ?? preview.simulated_png_b64}
+                    color={highlighted}
+                  />
                 ) : null}
                 {showFaces && preview?.analysis ? (
                   <svg
@@ -407,6 +440,24 @@ export function PreviewViewer({
           <button type="button" className="zoom-fit" onClick={() => changeZoom(1)}>
             Ajustar
           </button>
+          {canFrame ? (
+            <>
+              <span className="zoom-divider" aria-hidden="true" />
+              <button
+                type="button"
+                className="zoom-fit studio-frame-toggle"
+                aria-pressed={framed}
+                title={onCanvas ? 'Ver el lienzo colgado en la pared' : 'Ver la obra enmarcada en la pared'}
+                onClick={() => {
+                  setFramed(!framed)
+                  changeZoom(1)
+                }}
+              >
+                <Icon name="frame" size={15} />
+                {onCanvas ? 'En la pared' : 'Enmarcada'}
+              </button>
+            </>
+          ) : null}
           {highlighted ? (
             <>
               <span className="zoom-divider" aria-hidden="true" />
@@ -415,13 +466,13 @@ export function PreviewViewer({
                 Resaltando color {highlighted.index}
               </span>
             </>
-          ) : stats && (!compact || debug) ? (
+          ) : stats && (!compact || (debug && !canFrame)) ? (
             <>
               <span className="zoom-divider" aria-hidden="true" />
               <span className="studio-dimensions tabular">
                 {debug
                   ? `${formatMm(stats.width_mm)} × ${formatMm(stats.height_mm)} mm`
-                  : `${isCanvasFormat(paperFormat) ? 'Lienzo' : 'Papel'} ${formatPaperLabel(paperFormat)}`}
+                  : `${onCanvas ? 'Lienzo' : 'Papel'} ${formatPaperLabel(paperFormat)}`}
               </span>
             </>
           ) : null}

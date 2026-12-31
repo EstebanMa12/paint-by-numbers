@@ -11,6 +11,7 @@ from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse, JSONResponse, Response
 
 from app.config import assistant_link_enabled, cors_allow_origins, require_public_app_url
+from app.difficulty import is_valid_min_region, min_region_error
 from app.faces import crop_pixels
 from app.formats import MAX_COLORS, MIN_COLORS, CanvasFormat, KitFinish
 from app.pdf_export import build_printable_pdf, describe_pdf, make_qr_png
@@ -71,6 +72,9 @@ async def validation_exception_handler(_request: Request, exc: RequestValidation
         if err_type == "missing":
             messages.append(f"Falta el campo obligatorio «{field}».")
             continue
+        if field == "min_region_mm2":
+            messages.append(min_region_error())
+            continue
         if field == "paper_format":
             messages.append("El formato indicado no es válido.")
             continue
@@ -105,6 +109,11 @@ def _validate_num_colors(num_colors: int) -> None:
             status_code=422,
             detail=f"El número de colores debe estar entre {MIN_COLORS} y {MAX_COLORS}.",
         )
+
+
+def _validate_min_region(min_region_mm2: float | None) -> None:
+    if min_region_mm2 is not None and not is_valid_min_region(min_region_mm2):
+        raise HTTPException(status_code=422, detail=min_region_error())
 
 
 def _require_text(value: str, label: str) -> str:
@@ -156,6 +165,7 @@ async def preview_image(
     detail_level: DetailLevel = Form("medio"),
     palette_style: PaletteStyle = Form("fiel"),
     enhance_faces: bool = Form(True),
+    min_region_mm2: float | None = Form(None),
     crop: str | None = Form(None),
     crop_applied: bool = Form(False),
 ):
@@ -163,6 +173,7 @@ async def preview_image(
     if not image_bytes:
         raise HTTPException(status_code=400, detail="La imagen está vacía.")
     _validate_num_colors(num_colors)
+    _validate_min_region(min_region_mm2)
     parsed_crop = _parse_crop(crop)
     try:
         result = run_pipeline(
@@ -175,6 +186,7 @@ async def preview_image(
             preview_mode=True,
             enhance_face_details=enhance_faces,
             crop=parsed_crop,
+            min_region_mm2=min_region_mm2,
             crop_applied=crop_applied,
         )
     except ValueError as exc:
@@ -186,6 +198,7 @@ async def preview_image(
         simulated_png_b64=encode_png_b64(result.simulated_bgr),
         template_png_b64=encode_png_b64(result.template_bgr),
         analysis=result.analysis,
+        flat_png_b64=encode_png_b64(result.flat_bgr) if result.flat_bgr is not None else None,
     )
 
 
@@ -198,6 +211,7 @@ async def generate_project(
     detail_level: DetailLevel = Form("medio"),
     palette_style: PaletteStyle = Form("fiel"),
     enhance_faces: bool = Form(True),
+    min_region_mm2: float | None = Form(None),
     crop: str | None = Form(None),
 ):
     public_url = require_public_app_url()
@@ -205,6 +219,7 @@ async def generate_project(
     if not image_bytes:
         raise HTTPException(status_code=400, detail="La imagen está vacía.")
     _validate_num_colors(num_colors)
+    _validate_min_region(min_region_mm2)
     parsed_crop = _parse_crop(crop)
     try:
         result = run_pipeline(
@@ -217,6 +232,7 @@ async def generate_project(
             preview_mode=False,
             enhance_face_details=enhance_faces,
             crop=parsed_crop,
+            min_region_mm2=min_region_mm2,
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc

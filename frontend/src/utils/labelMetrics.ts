@@ -18,14 +18,22 @@ export function labelFontSizeMm(radiusMm: number, formatScale: number): number {
   return Math.min(maxMm, Math.max(minMm, radiusMm * 0.92))
 }
 
+/** Espacio en pantalla que necesita el número de un rasgo diminuto. */
+const SMALL_FEATURE_ROOM_PX = 3.2
+
 export function shouldShowRegionLabel(
   readable: boolean,
   labelRadius: number,
   colorIndex: number,
   formatScale: number,
+  smallFeature?: { active: boolean; pxPerMm: number },
 ): boolean {
   if (readable) {
     return true
+  }
+  if (smallFeature) {
+    // Se muestran al acercarse o al elegir su color.
+    return smallFeature.active || labelRadius * smallFeature.pxPerMm >= SMALL_FEATURE_ROOM_PX
   }
   return labelRadius >= readableRadiusMm(colorIndex, formatScale)
 }
@@ -40,10 +48,14 @@ export function screenLabelSizeMm(
   formatScale: number,
   pxPerMm: number,
   active: boolean,
+  smallFeature = false,
 ): number {
   const natural = labelFontSizeMm(radiusMm, formatScale) * pxPerMm
   if (active) {
     return Math.min(LABEL_MAX_PX, Math.max(LABEL_ACTIVE_MIN_PX, natural)) / pxPerMm
+  }
+  if (smallFeature) {
+    return Math.min(LABEL_MAX_PX, Math.max(LABEL_MIN_PX, radiusMm * pxPerMm * 1.4)) / pxPerMm
   }
   // Los números inactivos no desbordan demasiado su zona.
   const room = radiusMm * pxPerMm * 1.6

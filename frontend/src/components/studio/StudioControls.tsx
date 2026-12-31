@@ -2,7 +2,7 @@ import type { ChangeEvent } from 'react'
 import faithfulThumb from '../../assets/estilo-fiel.jpg'
 import popArtThumb from '../../assets/estilo-pop-art.jpg'
 import vibrantThumb from '../../assets/estilo-vibrante.jpg'
-import { NUM_COLORS_MAX, NUM_COLORS_MIN, clampNumColors } from '../../types/api'
+import { MIN_REGION_MM2, NUM_COLORS_MAX, NUM_COLORS_MIN, clampNumColors } from '../../types/api'
 import type {
   DetailLevel,
   Orientation,
@@ -10,7 +10,8 @@ import type {
   PaperFormat,
   StudioParams,
 } from '../../types/api'
-import { formatCm, formatDetailLabel, formatPaperLabel, formatZones } from '../../utils/format'
+import { formatCm, formatDetailLabel, formatMm, formatPaperLabel, formatZones } from '../../utils/format'
+import { formatDetailScale } from '../../utils/labelMetrics'
 import { PAPER_MM } from '../../utils/recommendations'
 import { detailPresets, isCanvasFormat } from '../../utils/studioModes'
 import type { DigitalSupport, StudioIntention, StudioOutput } from '../../utils/studioModes'
@@ -27,6 +28,7 @@ type StudioControlsProps = {
   onParamsChange: (partial: Partial<StudioParams>) => void
   onAdjustCrop: () => void
   technicalData: boolean
+  debug?: boolean
   onTechnicalDataChange: (value: boolean) => void
   totalZones?: number | null
 }
@@ -111,6 +113,7 @@ export function StudioControls({
   onParamsChange,
   onAdjustCrop,
   technicalData,
+  debug = false,
   onTechnicalDataChange,
   totalZones = null,
 }: StudioControlsProps) {
@@ -119,8 +122,16 @@ export function StudioControls({
   const presets = detailPresets(params.paper_format)
   const activePreset = presets.find(
     (preset) =>
-      preset.detail_level === params.detail_level && preset.num_colors === params.num_colors,
+      preset.detail_level === params.detail_level &&
+      preset.num_colors === params.num_colors &&
+      params.min_region_mm2 === null,
   )
+  const customZone = DETAIL_LEVELS.find((level) => MIN_REGION_MM2[level] === params.min_region_mm2)
+  const zoneLevel = customZone ?? params.detail_level
+  const [sheetWidth, sheetHeight] = PAPER_MM[params.paper_format]
+  const minRegionMm2 =
+    (params.min_region_mm2 ?? MIN_REGION_MM2[params.detail_level]) *
+    formatDetailScale(sheetWidth, sheetHeight) ** 2
   const style = STYLES.find((item) => item.value === params.palette_style) ?? STYLES[0]
 
   function handleColors(event: ChangeEvent<HTMLInputElement>) {
@@ -250,9 +261,9 @@ export function StudioControls({
         <p className="control-hint" aria-live="polite">
           <strong>
             {activePreset ? formatDetailLabel(params.detail_level) : 'Personalizado'} ·{' '}
-            {params.num_colors} colores · zonas {zoneLabel(params.detail_level).toLowerCase()}
+            {params.num_colors} colores · zonas {zoneLabel(zoneLevel).toLowerCase()}
           </strong>
-          . {detailHint(params.detail_level)}
+          . {detailHint(zoneLevel)}
           {totalZones !== null ? (
             <span className="detail-total tabular"> Tu plantilla tiene {formatZones(totalZones)}.</span>
           ) : null}
@@ -338,6 +349,41 @@ export function StudioControls({
               </div>
             </div>
 
+            {digital ? (
+              <div className="field">
+                <span className="field-label" id="control-min-zone">Tamaño mínimo de las zonas</span>
+                <div
+                  className="segmented segmented-grid"
+                  role="group"
+                  aria-labelledby="control-min-zone"
+                >
+                  <button
+                    type="button"
+                    aria-pressed={params.min_region_mm2 === null}
+                    onClick={() => onParamsChange({ min_region_mm2: null })}
+                  >
+                    Según el nivel
+                  </button>
+                  {DETAIL_LEVELS.map((level) => (
+                    <button
+                      key={level}
+                      type="button"
+                      aria-pressed={params.min_region_mm2 === MIN_REGION_MM2[level]}
+                      onClick={() => onParamsChange({ min_region_mm2: MIN_REGION_MM2[level] })}
+                    >
+                      {zoneLabel(level)}
+                    </button>
+                  ))}
+                </div>
+                <p className="control-hint">
+                  Las zonas más pequeñas que esto se unen con la de al lado.
+                  {debug ? (
+                    <span className="tabular"> Mínimo: {formatMm(minRegionMm2)} mm².</span>
+                  ) : null}
+                </p>
+              </div>
+            ) : null}
+
             <div className="field">
               <label className="studio-face-toggle">
                 <input
@@ -348,7 +394,7 @@ export function StudioControls({
                 <span>Mejorar rostros</span>
               </label>
               <p className="control-hint">
-                Conserva mejor los rasgos y aclara suavemente las caras en sombra.
+                Cuida los ojos, la boca y el tono de piel, y aclara suavemente las caras en sombra.
               </p>
             </div>
 

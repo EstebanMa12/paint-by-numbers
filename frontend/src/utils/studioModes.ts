@@ -36,6 +36,7 @@ export type ModeMemory = {
   orientation: Orientation
   num_colors: number
   detail_level: DetailLevel
+  min_region_mm2: number | null
   crop: CropBox | null
 }
 
@@ -56,6 +57,7 @@ export const DEFAULT_PAPER_MEMORY: ModeMemory = {
   orientation: 'auto',
   num_colors: 18,
   detail_level: 'medio',
+  min_region_mm2: null,
   crop: null,
 }
 
@@ -64,6 +66,7 @@ export const DEFAULT_CANVAS_MEMORY: ModeMemory = {
   orientation: 'auto',
   num_colors: 24,
   detail_level: 'amplio',
+  min_region_mm2: null,
   crop: null,
 }
 
@@ -134,6 +137,7 @@ export function studioParamsEqual(a: StudioParams, b: StudioParams): boolean {
     a.orientation === b.orientation &&
     a.num_colors === b.num_colors &&
     a.detail_level === b.detail_level &&
+    a.min_region_mm2 === b.min_region_mm2 &&
     a.palette_style === b.palette_style &&
     a.enhance_faces === b.enhance_faces &&
     sameCrop(a.crop, b.crop)
@@ -148,6 +152,8 @@ export function deriveStudioParams(session: StudioSession): StudioParams {
     orientation: memory.orientation,
     num_colors: memory.num_colors,
     detail_level: memory.detail_level,
+    // El pedido del kit no guarda este ajuste.
+    min_region_mm2: kit ? null : memory.min_region_mm2,
     palette_style: kit ? DEFAULT_STUDIO_PARAMS.palette_style : session.palette_style,
     enhance_faces: session.enhance_faces,
     crop: memory.crop,

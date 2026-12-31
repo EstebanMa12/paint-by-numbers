@@ -29,6 +29,7 @@ def extract_shared_contours(
     width_mm: float,
     height_mm: float,
     epsilon_px: float,
+    fine_regions: set[int] | None = None,
 ) -> SharedContours:
     """Extrae fronteras sobre las esquinas de los píxeles y simplifica cada una una vez."""
     h, w = region_map.shape
@@ -115,6 +116,8 @@ def extract_shared_contours(
             left = right_list[edge]
 
         closed = chain[0] == chain[-1]
+        # Los rasgos finos conservan mejor su forma.
+        eps = epsilon_px * 0.5 if fine_regions and (left in fine_regions or right in fine_regions) else epsilon_px
         # Conservar solo los cambios de dirección antes de simplificar.
         compact = [chain[0]]
         prev_dir = _direction(chain[0], chain[1], stride)
@@ -133,8 +136,8 @@ def extract_shared_contours(
                 [[v % stride, v // stride] for v in compact], dtype=np.float32
             ).reshape(-1, 1, 2)
             middle = len(compact) // 2
-            first = cv2.approxPolyDP(pts[: middle + 1], epsilon_px, False).reshape(-1, 2)
-            second = cv2.approxPolyDP(pts[middle:], epsilon_px, False).reshape(-1, 2)
+            first = cv2.approxPolyDP(pts[: middle + 1], eps, False).reshape(-1, 2)
+            second = cv2.approxPolyDP(pts[middle:], eps, False).reshape(-1, 2)
             approx = np.concatenate((first, second[1:]), axis=0)[:-1]
         elif closed:
             # Quitar el duplicado final y, si el inicio es colineal, también el inicio.
@@ -144,13 +147,13 @@ def extract_shared_contours(
             pts = np.array(
                 [[v % stride, v // stride] for v in compact], dtype=np.float32
             ).reshape(-1, 1, 2)
-            approx = cv2.approxPolyDP(pts, epsilon_px, True).reshape(-1, 2)
+            approx = cv2.approxPolyDP(pts, eps, True).reshape(-1, 2)
         else:
             pts = np.array(
                 [[v % stride, v // stride] for v in compact], dtype=np.float32
             ).reshape(-1, 1, 2)
             if len(compact) > 2:
-                approx = cv2.approxPolyDP(pts, epsilon_px, False).reshape(-1, 2)
+                approx = cv2.approxPolyDP(pts, eps, False).reshape(-1, 2)
             else:
                 approx = pts.reshape(-1, 2)
 

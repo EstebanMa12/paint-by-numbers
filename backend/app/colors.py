@@ -83,10 +83,12 @@ def palette_distances(centers: np.ndarray) -> np.ndarray:
 def assign_labels(flat: np.ndarray, centers: np.ndarray) -> np.ndarray:
     labels = np.empty(len(flat), dtype=np.int32)
     chunk = 100_000
+    centers_t = np.ascontiguousarray(centers.T, dtype=np.float32)
+    offset = np.sum(centers_t * centers_t, axis=0)
     for start in range(0, len(flat), chunk):
         end = min(start + chunk, len(flat))
-        diff = flat[start:end, None, :] - centers[None, :, :]
-        labels[start:end] = np.argmin(np.einsum("ijk,ijk->ij", diff, diff), axis=1)
+        block = flat[start:end].astype(np.float32, copy=False)
+        labels[start:end] = np.argmin(offset - 2.0 * (block @ centers_t), axis=1)
     return labels
 
 

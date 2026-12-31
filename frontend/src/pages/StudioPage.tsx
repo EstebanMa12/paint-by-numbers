@@ -325,6 +325,12 @@ export function StudioPage() {
         orientation: nextOrientation,
         num_colors: partial.num_colors ?? memory.num_colors,
         detail_level: partial.detail_level ?? memory.detail_level,
+        min_region_mm2:
+          partial.min_region_mm2 !== undefined
+            ? partial.min_region_mm2
+            : partial.detail_level !== undefined
+              ? null
+              : memory.min_region_mm2,
         crop: nextCrop,
       })
       if (partial.palette_style !== undefined && current.output === 'digital') {
@@ -506,6 +512,7 @@ export function StudioPage() {
       onParamsChange={(partial) => void applyParamsPatch(partial)}
       onAdjustCrop={openCrop}
       technicalData={technicalData}
+      debug={debug}
       onTechnicalDataChange={setTechnicalData}
       totalZones={projectView || previewStatus === 'ready' ? (stats?.region_count ?? null) : null}
     />

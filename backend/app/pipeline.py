@@ -1,18 +1,34 @@
 from __future__ import annotations
 
 import base64
+import math
 import time
 from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 
 import cv2
 import numpy as np
 from sklearn.cluster import MiniBatchKMeans
 
-from app.colors import centers_to_bgr, merge_similar_centers, refine_palette
+from app.colors import assign_labels, centers_to_bgr, merge_similar_centers, refine_palette, to_real_lab
 from app.formats import FORMAT_MM, MAX_COLORS, MIN_COLORS, safe_margin_mm
 from app.contours import extract_shared_contours
+from app.difficulty import RegionRules, format_detail_scale, resolve_region_rules
+from app.regions import count_regions, label_components, reduce_to_budget
+from app.face_features import (
+    FEATURE_MIN_RADIUS_MM,
+    MAX_FACE_REGION_GROWTH,
+    build_face_features,
+    constrain_skin_labels,
+    extract_feature_cores,
+    feature_readable_radius_mm,
+    feature_scale,
+    reserve_face_colors,
+    stamp_features,
+)
 from app.faces import (
+    Face,
     adapt_palette_to_faces,
     compose_crops,
     crop_pixels,
@@ -25,6 +41,7 @@ from app.faces import (
     suggest_face_crop,
     transform_faces,
 )
+from app.simulation import render_simulation
 from app.smoothing import smooth_labels
 from app.schemas import (
     CropBox,
@@ -42,32 +59,15 @@ from app.schemas import (
 # Dimensiones físicas (ancho, alto) en mm en orientación vertical
 PAPER_MM = FORMAT_MM
 
-# Reglas físicas de pintabilidad: (área mínima mm², radio mínimo de pincel mm)
-DETAIL_RULES: dict[DetailLevel, tuple[float, float]] = {
-    "amplio": (28.0, 1.3),
-    "medio": (14.0, 0.9),
-    "fino": (6.0, 0.6),
-}
-
-# Los rasgos faciales admiten zonas más pequeñas para conservar la expresión.
-FACE_DETAIL_RULES: dict[DetailLevel, tuple[float, float]] = {
-    "amplio": (8.0, 0.7),
-    "medio": (2.5, 0.4),
-    "fino": (1.5, 0.3),
-}
-
-A4_MAJOR_SIDE_MM = 297.0
 MIN_READABLE_RADIUS_MM = 1.4  # un dígito, radio inscrito mínimo (~2.8 mm)
 MIN_READABLE_RADIUS_TWO_DIGIT_MM = 1.9  # dos dígitos necesitan más ancho
 FACE_READABLE_RADIUS_MM = 1.15
 FACE_READABLE_RADIUS_TWO_DIGIT_MM = 1.55
+PREVIEW_MAX_SIDE = 680
 MAX_CLEANUP_PASSES = 12
+CONTRAST_KEEP_DELTA = 40.0
+CONTRAST_KEEP_RATIO = 0.5
 MAX_READABILITY_ROUNDS = 6
-
-
-def format_detail_scale(width_mm: float, height_mm: float) -> float:
-    """Escala lineal respecto a A4 para conservar el mismo detalle relativo."""
-    return max(1.0, max(width_mm, height_mm) / A4_MAJOR_SIDE_MM)
 
 
 def readable_radius_mm(
@@ -129,6 +129,25 @@ def _component_face_info(
             np.median(face_strength[by : by + bh, bx : bx + bw][face_crop & component])
         )
     return True, strength
+
+
+def _is_protected(
+    protected: np.ndarray | None,
+    comp_map: np.ndarray,
+    cid: int,
+    bx: int,
+    by: int,
+    bw: int,
+    bh: int,
+    area: int,
+) -> bool:
+    if protected is None:
+        return False
+    crop = protected[by : by + bh, bx : bx + bw]
+    if not crop.any():
+        return False
+    component = comp_map[by : by + bh, bx : bx + bw] == cid
+    return np.count_nonzero(crop & component) >= area * 0.5
 
 
 def _label_outside_safe_area(
@@ -197,6 +216,11 @@ class PipelineResult:
     template_bgr: np.ndarray
     boundary_paths: list[str] | None = None
     analysis: ImageAnalysis | None = None
+    region_areas_mm2: np.ndarray | None = None
+    protected_features: np.ndarray | None = None
+    flat_bgr: np.ndarray | None = None
+    # Recuadros (x, y, ancho, alto) en mm de las caras con rasgos diminutos.
+    face_details: list[tuple[float, float, float, float]] | None = None
 
 
 def _resolve_paper_mm(
@@ -304,12 +328,7 @@ def _quantize_cielab(
     centers_lab = kmeans.cluster_centers_.astype(np.float32)
 
     # Asignación vectorizada en chunks para mantener uso de RAM bajo
-    labels = np.empty(len(flat), dtype=np.int32)
-    chunk = 100_000
-    for start in range(0, len(flat), chunk):
-        end = min(start + chunk, len(flat))
-        diff = flat[start:end, None, :] - centers_lab[None, :, :]
-        labels[start:end] = np.argmin(np.sum(diff * diff, axis=2), axis=1)
+    labels = assign_labels(flat, centers_lab)
 
     # Convertir centros Lab -> BGR reales para visualización y paleta
     centers_lab_u8 = np.clip(np.round(centers_lab), 0, 255).astype(np.uint8).reshape(1, -1, 3)
@@ -328,6 +347,7 @@ def _merge_component_into_neighbor(
     bw: int,
     bh: int,
     kernel: np.ndarray,
+    protected: np.ndarray | None = None,
 ) -> bool:
     h, w = cleaned.shape
     x0, y0 = max(0, bx - 1), max(0, by - 1)
@@ -339,10 +359,21 @@ def _merge_component_into_neighbor(
 
     neighbor_labels = cleaned[y0:y1, x0:x1][border]
     neighbor_labels = neighbor_labels[neighbor_labels != color_id]
+    if protected is not None:
+        # No extender ojos ni boca sobre la piel que los rodea.
+        free = cleaned[y0:y1, x0:x1][border & ~protected[y0:y1, x0:x1]]
+        free = free[free != color_id]
+        if free.size:
+            neighbor_labels = free
+    if neighbor_labels.size == 0:
+        # Solo hay contacto diagonal: tomar cualquier color del borde.
+        diagonal = cv2.dilate(comp_crop.astype(np.uint8), np.ones((3, 3), np.uint8))
+        neighbor_labels = cleaned[y0:y1, x0:x1][diagonal.astype(bool) & ~comp_crop]
+        neighbor_labels = neighbor_labels[neighbor_labels != color_id]
     if neighbor_labels.size == 0:
         return False
 
-    candidates = np.unique(neighbor_labels)
+    candidates = np.flatnonzero(np.bincount(neighbor_labels, minlength=len(centers_lab)))
     dists = np.linalg.norm(centers_lab[candidates] - centers_lab[color_id], axis=1)
     best_neighbor = int(candidates[int(np.argmin(dists))])
     cleaned[y0:y1, x0:x1][comp_crop] = best_neighbor
@@ -353,23 +384,22 @@ def _cleanup_unpaintable_regions(
     label_map: np.ndarray,
     centers_lab: np.ndarray,
     px_per_mm: float,
-    detail_level: DetailLevel,
+    rules: RegionRules,
     faces: np.ndarray | None = None,
     face_strength: np.ndarray | None = None,
-    format_scale: float = 1.0,
     max_passes: int = MAX_CLEANUP_PASSES,
 ) -> np.ndarray:
     """Fusiona regiones muy pequeñas o demasiado finas en el vecino más cercano en Lab."""
-    area_scale = format_scale * format_scale
-    min_area_mm2, min_radius_mm = DETAIL_RULES[detail_level]
-    min_area_px = max(12, int(round(min_area_mm2 * area_scale * (px_per_mm ** 2))))
-    min_radius_px = max(1.5, min_radius_mm * format_scale * px_per_mm)
-    face_area_mm2, face_radius_mm = FACE_DETAIL_RULES[detail_level]
-    face_area_px = max(4, int(round(face_area_mm2 * area_scale * (px_per_mm ** 2))))
-    face_radius_px = max(1.0, face_radius_mm * format_scale * px_per_mm)
+    min_area_px = max(12, int(round(rules.min_area_mm2 * (px_per_mm ** 2))))
+    min_radius_px = max(1.5, rules.min_radius_mm * px_per_mm)
+    face_area_px = max(4, int(round(rules.face_area_mm2 * (px_per_mm ** 2))))
+    face_radius_px = max(1.0, rules.face_radius_mm * px_per_mm)
 
     cleaned = label_map.copy()
-    kernel = np.ones((3, 3), dtype=np.uint8)
+    kernel = cv2.getStructuringElement(cv2.MORPH_CROSS, (3, 3))
+    real = to_real_lab(centers_lab)
+    contrast = np.linalg.norm(real[:, None, :] - real[None, :, :], axis=2)
+    h, w = cleaned.shape
 
     for _ in range(max_passes):
         changed = False
@@ -384,6 +414,7 @@ def _cleanup_unpaintable_regions(
                 by = int(stats[cid, cv2.CC_STAT_TOP])
                 bw = int(stats[cid, cv2.CC_STAT_WIDTH])
                 bh = int(stats[cid, cv2.CC_STAT_HEIGHT])
+
 
                 area_limit = min_area_px
                 radius_limit = min_radius_px
@@ -403,13 +434,27 @@ def _cleanup_unpaintable_regions(
                 too_thin = False
                 if not too_small:
                     sub_mask = (comp_map[by : by + bh, bx : bx + bw] == cid).astype(np.uint8)
-                    padded = np.pad(sub_mask, 1, mode="constant", constant_values=0)
+                    padded = cv2.copyMakeBorder(sub_mask, 1, 1, 1, 1, cv2.BORDER_CONSTANT, value=0)
                     dist = cv2.distanceTransform(padded, cv2.DIST_L2, 3)
                     if float(dist.max()) < radius_limit:
                         too_thin = True
 
                 if not (too_small or too_thin):
                     continue
+
+                # Un detalle que contrasta mucho con su entorno se conserva más.
+                if not on_face and area >= area_limit * CONTRAST_KEEP_RATIO:
+                    y0, x0 = max(0, by - 1), max(0, bx - 1)
+                    y1, x1 = min(h, by + bh + 1), min(w, bx + bw + 1)
+                    comp_crop = (comp_map[y0:y1, x0:x1] == cid).astype(np.uint8)
+                    ring = cv2.dilate(comp_crop, kernel).astype(bool) & (comp_crop == 0)
+                    around = cleaned[y0:y1, x0:x1][ring]
+                    around = around[around != color_id]
+                    if around.size and contrast[color_id, around].mean() >= CONTRAST_KEEP_DELTA:
+                        if too_small:
+                            continue
+                        if float(dist.max()) >= radius_limit * math.sqrt(CONTRAST_KEEP_RATIO):
+                            continue
 
                 if _merge_component_into_neighbor(
                     cleaned,
@@ -440,10 +485,11 @@ def _merge_unreadable_regions(
     faces: np.ndarray | None = None,
     face_strength: np.ndarray | None = None,
     max_passes: int = MAX_CLEANUP_PASSES,
+    protected: np.ndarray | None = None,
 ) -> np.ndarray:
     """Fusiona regiones visibles cuyo número no cabe, según el índice ya asignado."""
     cleaned = label_map.copy()
-    kernel = np.ones((3, 3), dtype=np.uint8)
+    kernel = cv2.getStructuringElement(cv2.MORPH_CROSS, (3, 3))
 
     for _ in range(max_passes):
         changed = False
@@ -463,8 +509,10 @@ def _merge_unreadable_regions(
                 by = int(stats[cid, cv2.CC_STAT_TOP])
                 bw = int(stats[cid, cv2.CC_STAT_WIDTH])
                 bh = int(stats[cid, cv2.CC_STAT_HEIGHT])
+                if _is_protected(protected, comp_map, cid, bx, by, bw, bh, area):
+                    continue
                 sub_mask = (comp_map[by : by + bh, bx : bx + bw] == cid).astype(np.uint8)
-                padded = np.pad(sub_mask, 1, mode="constant", constant_values=0)
+                padded = cv2.copyMakeBorder(sub_mask, 1, 1, 1, 1, cv2.BORDER_CONSTANT, value=0)
                 dist = cv2.distanceTransform(padded, cv2.DIST_L2, 5)
                 radius_mm = float(dist.max()) / px_per_mm
                 on_face, strength = _component_face_info(
@@ -489,6 +537,7 @@ def _merge_unreadable_regions(
                     bw,
                     bh,
                     kernel,
+                    protected,
                 ):
                     changed = True
 
@@ -516,6 +565,7 @@ def _extract_regions_and_vectors(
     format_scale: float = 1.0,
     faces: np.ndarray | None = None,
     face_strength: np.ndarray | None = None,
+    protected: np.ndarray | None = None,
 ) -> tuple[list[RegionVector], list[str]]:
     """Calcula polo de inaccesibilidad (y SVG paths en mm si se solicita) por bbox."""
     regions: list[RegionVector] = []
@@ -524,6 +574,7 @@ def _extract_regions_and_vectors(
     sx = width_mm / w
     sy = height_mm / h
     region_map = np.zeros((h, w), dtype=np.int32) if extract_paths else None
+    fine_regions: set[int] = set()
 
     for old_id, display_index in color_remap.items():
         mask = (label_map == old_id).astype(np.uint8)
@@ -537,7 +588,7 @@ def _extract_regions_and_vectors(
             bh = int(stats[cid, cv2.CC_STAT_HEIGHT])
 
             sub_mask = (comp_map[by : by + bh, bx : bx + bw] == cid).astype(np.uint8)
-            padded = np.pad(sub_mask, 1, mode="constant", constant_values=0)
+            padded = cv2.copyMakeBorder(sub_mask, 1, 1, 1, 1, cv2.BORDER_CONSTANT, value=0)
 
             # Polo de inaccesibilidad exacto dentro del bbox
             dist = cv2.distanceTransform(padded, cv2.DIST_L2, 5)
@@ -562,6 +613,21 @@ def _extract_regions_and_vectors(
                 faces, face_strength, comp_map, cid, bx, by, bw, bh, area
             )
 
+            readable = label_is_readable(
+                radius_mm, display_index, format_scale, on_face, strength
+            )
+            small_feature = None
+            if protected is not None and _is_protected(protected, comp_map, cid, bx, by, bw, bh, area):
+                fine_regions.add(region_id)
+                if not readable:
+                    readable = round(radius_mm, 2) >= round(
+                        feature_readable_radius_mm(display_index, format_scale), 2
+                    )
+                    small_feature = None if readable else True
+            elif not readable and protected is not None and protected.any():
+                # Restos encerrados entre rasgos: también se numeran en el detalle.
+                small_feature = True
+
             if region_map is not None:
                 region_map[by : by + bh, bx : bx + bw][sub_mask.astype(bool)] = region_id
 
@@ -573,13 +639,8 @@ def _extract_regions_and_vectors(
                     label_x=round((cx_px + 0.5) * sx, 2),
                     label_y=round((cy_px + 0.5) * sy, 2),
                     label_radius=round(radius_mm, 2),
-                    readable=label_is_readable(
-                        radius_mm,
-                        display_index,
-                        format_scale,
-                        on_face,
-                        strength,
-                    ),
+                    readable=readable,
+                    small_feature=small_feature,
                 )
             )
             region_id += 1
@@ -588,7 +649,7 @@ def _extract_regions_and_vectors(
     if region_map is not None:
         epsilon_px = max(0.8, 0.35 / mm_per_px)  # simplificación ~0.35 mm
         contours = extract_shared_contours(
-            region_map, width_mm, height_mm, epsilon_px
+            region_map, width_mm, height_mm, epsilon_px, fine_regions
         )
         for region in regions:
             region.path = contours.region_paths.get(region.id, "")
@@ -598,7 +659,10 @@ def _extract_regions_and_vectors(
 
 
 def _label_font_mm(radius_mm: float, format_scale: float) -> float:
+    # Solo los rasgos faciales protegidos bajan de 1.15 mm de radio.
     min_mm = 1.25 * format_scale
+    if radius_mm < FACE_READABLE_RADIUS_MM * format_scale:
+        min_mm = 1.05 * feature_scale(format_scale)
     max_mm = 3.6 * format_scale
     return float(np.clip(radius_mm * 0.92, min_mm, max_mm))
 
@@ -651,6 +715,60 @@ def encode_png_b64(bgr: np.ndarray) -> str:
     return base64.b64encode(buf.tobytes()).decode("ascii")
 
 
+def _face_detail_boxes(
+    regions: list[RegionVector],
+    faces: list[Face],
+    sx: float,
+    sy: float,
+    width_mm: float,
+    height_mm: float,
+) -> list[tuple[float, float, float, float]]:
+    """Encuadra cada cara que tenga números demasiado pequeños para la plantilla."""
+    pending = [r for r in regions if r.small_feature]
+    if not pending or not faces:
+        return []
+    boxes = [(f.x * sx, f.y * sy, f.w * sx, f.h * sy) for f in faces]
+    groups: dict[int, list[RegionVector]] = {}
+    for r in pending:
+        nearest = min(
+            range(len(boxes)),
+            key=lambda i: math.hypot(
+                (r.label_x - boxes[i][0] - boxes[i][2] / 2) / boxes[i][2],
+                (r.label_y - boxes[i][1] - boxes[i][3] / 2) / boxes[i][3],
+            ),
+        )
+        groups.setdefault(nearest, []).append(r)
+
+    out = []
+    for index, members in groups.items():
+        x, y, w, h = boxes[index]
+        # Encuadre ceñido a ojos y boca, sin perder el contexto de la cara.
+        xs = [r.label_x for r in members] + [x + w * 0.15, x + w * 0.85]
+        ys = [r.label_y for r in members] + [y + h * 0.25, y + h * 0.9]
+        pad = max(w, h) * 0.12
+        x0, x1 = max(0.0, min(xs) - pad), min(width_mm, max(xs) + pad)
+        y0, y1 = max(0.0, min(ys) - pad), min(height_mm, max(ys) + pad)
+        out.append((x0, y0, x1 - x0, y1 - y0))
+    return sorted(out, key=lambda b: b[0] + b[2] / 2)
+
+
+def _trim_to_face_budget(
+    label_map: np.ndarray,
+    centers_lab: np.ndarray,
+    budget: int,
+    protected: np.ndarray,
+    feature_mask: np.ndarray,
+    faces: np.ndarray,
+) -> np.ndarray:
+    """Recorta zonas sobrantes: primero el fondo, luego la piel y nunca ojos ni boca."""
+    if count_regions(label_map) <= budget:
+        return label_map
+    return reduce_to_budget(
+        label_map, centers_lab, budget,
+        protected=protected, spared=faces | feature_mask, spared_weight=6.0,
+    )
+
+
 def run_pipeline(
     image_bytes: bytes,
     paper_format: PaperFormat = "A4",
@@ -662,6 +780,7 @@ def run_pipeline(
     enhance_face_details: bool = True,
     crop: CropBox | None = None,
     crop_applied: bool = False,
+    min_region_mm2: float | None = None,
 ) -> PipelineResult:
     t0 = time.perf_counter()
 
@@ -694,7 +813,7 @@ def run_pipeline(
     effective_crop = compose_crops(base, local_crop)
 
     # 2. Resolución de trabajo óptima (preview rápido vs exportación detallada)
-    max_side = 680 if preview_mode else 1600
+    max_side = PREVIEW_MAX_SIDE if preview_mode else 1600
     h, w = bgr.shape[:2]
     scale = min(1.0, max_side / max(h, w))
     if scale < 1.0:
@@ -732,6 +851,7 @@ def run_pipeline(
 
     mask = None
     weights = None
+    plain_smooth = smooth
     mark_shadowed_faces(bgr, faces)
     if enhance_face_details and faces:
         smooth = enhance_faces(bgr, smooth, faces)
@@ -752,74 +872,115 @@ def run_pipeline(
     # 5. Suavizado de etiquetas y limpieza de regiones no pintables calibrada en mm
     px_per_mm = label_map.shape[1] / width_mm
     mm_per_px = 1.0 / px_per_mm
+    format_scale = format_detail_scale(width_mm, height_mm)
+    rules = resolve_region_rules(
+        detail_level, format_scale, min_region_mm2, width_mm * height_mm
+    )
     strength = None
+    features = None
+    protected = None
     if mask is not None:
         strength = np.zeros(mask.shape, dtype=np.float32)
         for f in faces:
-            width = f.w * mm_per_px
+            width = f.w * mm_per_px / format_scale
             # Los rostros grandes conservan sus rasgos con zonas más fáciles de pintar.
             value = float(np.clip(1.0 - (width - 20.0) / 60.0, 0.35, 1.0))
             local = face_mask(mask.shape, [f])
             strength[local] = np.maximum(strength[local], value)
 
-    format_scale = format_detail_scale(width_mm, height_mm)
-
-    label_map = smooth_labels(
-        label_map, centers_lab, px_per_mm, detail_level, faces=mask
-    )
-    label_map = _cleanup_unpaintable_regions(
-        label_map,
-        centers_lab,
-        px_per_mm,
-        detail_level,
-        faces=mask,
-        face_strength=strength,
-        format_scale=format_scale,
-    )
-
-    counts = np.bincount(label_map.ravel(), minlength=len(centers_lab))
-    merge_counts = counts
-    if weights is not None:
-        merge_counts = np.bincount(
-            label_map.ravel(), weights=weights.ravel(), minlength=len(centers_lab)
+        scale = feature_scale(format_scale)
+        features = build_face_features(mask.shape, faces, mm_per_px / scale)
+        extract_feature_cores(smooth, features, FEATURE_MIN_RADIUS_MM * scale * px_per_mm)
+        label_map, centers_lab = reserve_face_colors(
+            smooth, label_map, centers_lab, features, num_colors
         )
-    centers_lab, mapping = merge_similar_centers(centers_lab, merge_counts)
-    label_map = mapping[label_map].reshape(label_map.shape)
+        label_map = constrain_skin_labels(smooth, label_map, centers_lab, features)
 
-    # Tras fusionar colores pueden reaparecer islas; limpiar hasta estabilizar.
-    label_map = _cleanup_unpaintable_regions(
-        label_map,
-        centers_lab,
-        px_per_mm,
-        detail_level,
-        faces=mask,
-        face_strength=strength,
-        format_scale=format_scale,
-    )
+    def segment(labels, centers, face_zone, face_power, budget, cores=None, merge_weights=None, px_per_mm=px_per_mm):
+        labels = smooth_labels(
+            labels, centers, px_per_mm / format_scale, detail_level, faces=face_zone
+        )
+        labels = _cleanup_unpaintable_regions(
+            labels, centers, px_per_mm, rules,
+            faces=face_zone, face_strength=face_power,
+        )
+        counts = np.bincount(
+            labels.ravel(),
+            weights=None if merge_weights is None else merge_weights.ravel(),
+            minlength=len(centers),
+        )
+        if cores is not None:
+            # Los tonos que pedirán los rasgos sobreviven a la fusión.
+            trial, trial_guard = stamp_features(labels, centers, cores)
+            counts = counts + np.bincount(trial[trial_guard], minlength=len(centers)) * 20.0
+        centers, mapping = merge_similar_centers(centers, counts)
+        labels = mapping[labels].reshape(labels.shape)
 
-    for _ in range(MAX_READABILITY_ROUNDS):
-        color_remap = _display_remap(label_map, centers_lab)
-        before = label_map.copy()
+        # Tras fusionar colores pueden reaparecer islas; limpiar hasta estabilizar.
+        labels = _cleanup_unpaintable_regions(
+            labels, centers, px_per_mm, rules,
+            faces=face_zone, face_strength=face_power
+        )
+        # Fusionar antes las ilegibles para que el tope cuente zonas reales.
+        labels = _merge_unreadable_regions(
+            labels, centers, _display_remap(labels, centers), px_per_mm, format_scale,
+            faces=face_zone, face_strength=face_power
+        )
+        labels = reduce_to_budget(
+            labels, centers, budget, spared=face_zone
+        )
+        for _ in range(MAX_READABILITY_ROUNDS):
+            before = labels.copy()
+            labels = _merge_unreadable_regions(
+                labels, centers, _display_remap(labels, centers), px_per_mm, format_scale,
+                faces=face_zone, face_strength=face_power
+            )
+            labels = _cleanup_unpaintable_regions(
+                labels, centers, px_per_mm, rules,
+                faces=face_zone, face_strength=face_power
+            )
+            if np.array_equal(before, labels):
+                break
+        return labels, centers
+
+    if features is None:
+        label_map, centers_lab = segment(label_map, centers_lab, None, None, rules.max_regions)
+    else:
+        # La referencia sin protección se mide a resolución de vista previa.
+        shrink = min(1.0, PREVIEW_MAX_SIDE / max(plain_smooth.shape[:2]))
+
+        def plain_count() -> int:
+            image = plain_smooth
+            if shrink < 1.0:
+                image = cv2.resize(
+                    image,
+                    (max(1, round(image.shape[1] * shrink)), max(1, round(image.shape[0] * shrink))),
+                    interpolation=cv2.INTER_AREA,
+                )
+            labels, centers, _ = _quantize_cielab(image, num_colors)
+            labels, centers = refine_palette(image, labels, centers, num_colors)
+            labels, _ = segment(
+                labels, centers, None, None, rules.max_regions, px_per_mm=px_per_mm * shrink
+            )
+            return count_regions(labels)
+
+        # La versión sin protección se calcula en paralelo para fijar el tope.
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            pending = pool.submit(plain_count)
+            label_map, centers_lab = segment(
+                label_map, centers_lab, mask, strength, rules.max_regions, features, weights
+            )
+            growth = MAX_FACE_REGION_GROWTH if shrink >= 1.0 else MAX_FACE_REGION_GROWTH - 0.07
+            budget = int(pending.result() * growth)
+        # Los rasgos se fijan al final, sobre las zonas que de verdad quedaron.
+        label_map, protected = stamp_features(label_map, centers_lab, features)
         label_map = _merge_unreadable_regions(
-            label_map,
-            centers_lab,
-            color_remap,
-            px_per_mm,
-            format_scale,
-            faces=mask,
-            face_strength=strength,
+            label_map, centers_lab, _display_remap(label_map, centers_lab), px_per_mm,
+            format_scale, faces=mask, face_strength=strength, protected=protected,
         )
-        label_map = _cleanup_unpaintable_regions(
-            label_map,
-            centers_lab,
-            px_per_mm,
-            detail_level,
-            faces=mask,
-            face_strength=strength,
-            format_scale=format_scale,
+        label_map = _trim_to_face_budget(
+            label_map, centers_lab, budget, protected, features.mask, mask
         )
-        if np.array_equal(before, label_map):
-            break
 
     centers_bgr = centers_to_bgr(centers_lab)
 
@@ -856,13 +1017,15 @@ def run_pipeline(
         format_scale=format_scale,
         faces=mask,
         face_strength=strength,
+        protected=protected,
     )
     regions_per_color = Counter(region.color_index for region in regions)
     for color in palette:
         color.region_count = regions_per_color[color.index]
 
     # 8. Renders de salida
-    simulated_bgr = centers_bgr[label_map]
+    flat_bgr = centers_bgr[label_map]
+    simulated_bgr = render_simulation(label_map, centers_bgr, protected, faces=mask)
     template_bgr = _render_template_preview(
         label_map,
         regions,
@@ -923,4 +1086,10 @@ def run_pipeline(
         template_bgr=template_bgr,
         boundary_paths=boundary_paths if not preview_mode else None,
         analysis=analysis,
+        region_areas_mm2=label_components(label_map).area * mm_per_px**2,
+        protected_features=protected,
+        flat_bgr=flat_bgr,
+        face_details=_face_detail_boxes(
+            regions, faces, width_mm / out_w, height_mm / out_h, width_mm, height_mm
+        ),
     )

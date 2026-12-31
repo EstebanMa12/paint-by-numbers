@@ -103,6 +103,9 @@ export function buildStudioForm(file: File, params: StudioParams): FormData {
   form.append('detail_level', params.detail_level)
   form.append('palette_style', params.palette_style)
   form.append('enhance_faces', String(params.enhance_faces))
+  if (params.min_region_mm2 !== null) {
+    form.append('min_region_mm2', String(params.min_region_mm2))
+  }
   if (params.crop) {
     form.append('crop', JSON.stringify(params.crop))
   }
