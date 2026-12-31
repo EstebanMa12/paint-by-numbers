@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { ApiRequestError, deleteProject, getErrorDetail, pdfHref } from '../api/client'
+import { ApiRequestError, deleteProject, getErrorDetail, pdfHref, readOwnerToken } from '../api/client'
 import { BrandMark, Icon } from '../components/Icon'
 import { useMediaQuery } from '../hooks/useMediaQuery'
 import { clearStoredProgress } from '../hooks/usePaintProgress'
@@ -189,6 +189,13 @@ export function DeliveryPage({
     if (deleting) return
     setDeleting(true)
     setDeleteError(null)
+    if (!readOwnerToken(result.project_id)) {
+      setDeleteError(
+        'Solo puedes borrar este proyecto desde el mismo navegador donde lo creaste. Si recargaste o cambiaste de dispositivo, genera la plantilla de nuevo y bórrala desde ahí.',
+      )
+      setDeleting(false)
+      return
+    }
     try {
       await deleteProject(result.project_id)
     } catch (removeError: unknown) {

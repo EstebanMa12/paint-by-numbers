@@ -87,6 +87,7 @@ export type PdfLayout = {
 
 export type GenerateResponse = {
   project_id: string
+  owner_token: string
   assistant_path: string
   assistant_url: string
   pdf_url: string
@@ -154,7 +155,8 @@ export type KitOrderInput = {
   packaging?: OrderPackaging
   gift_message?: string
   recipient?: OrderRecipient
-  data_consent?: boolean
+  data_consent: boolean
+  website?: string
 }
 
 export type ApiError = {

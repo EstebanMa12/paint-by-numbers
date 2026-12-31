@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { ChangeEvent, CSSProperties } from 'react'
-import { generateProject, getErrorDetail, isConnectionError } from '../api/client'
+import { ApiRequestError, generateProject, getErrorDetail, isConnectionError, isLimitStatus } from '../api/client'
 import { BrandMark, Icon } from '../components/Icon'
 import { CropEditor } from '../components/studio/CropEditor'
 import { KitOrderForm } from '../components/studio/KitOrderForm'
@@ -72,7 +72,14 @@ function canvasFormatOf(format: StudioParams['paper_format']): CanvasFormat {
   return '40x50'
 }
 
-function friendlyError(detail: string | null, canRetry: boolean, debug: boolean, fallback: string): string {
+function friendlyError(
+  detail: string | null,
+  canRetry: boolean,
+  debug: boolean,
+  fallback: string,
+  status: number | null = null,
+): string {
+  if (status !== null && isLimitStatus(status) && detail) return detail
   if (debug && detail) return `${fallback} ${detail}`
   if (canRetry) return `${fallback} Revisa tu conexión e inténtalo de nuevo.`
   return `${fallback} Inténtalo de nuevo o prueba con otra foto.`
@@ -94,6 +101,7 @@ export function StudioPage() {
   const [fileError, setFileError] = useState<string | null>(null)
   const [preparingPreview, setPreparingPreview] = useState(false)
   const [generateError, setGenerateError] = useState<string | null>(null)
+  const [generateErrorStatus, setGenerateErrorStatus] = useState<number | null>(null)
   const [generateCanRetry, setGenerateCanRetry] = useState(false)
   const [cropEditorOpen, setCropEditorOpen] = useState(false)
   const [kitSummaryOpen, setKitSummaryOpen] = useState(false)
@@ -119,7 +127,7 @@ export function StudioPage() {
 
   const originalUrl = useObjectUrl(originalFile)
   const { debug, technicalData, setTechnicalData } = useDebugMode()
-  const { preview, previewStatus, previewError, previewCanRetry, retryPreview } =
+  const { preview, previewStatus, previewError, previewErrorStatus, previewCanRetry, retryPreview } =
     useDebouncedPreview(previewFile, params, previewCropApplied)
 
   useEffect(() => {
@@ -210,6 +218,7 @@ export function StudioPage() {
     setExportOpen(false)
     setGenerateStatus('idle')
     setGenerateError(null)
+    setGenerateErrorStatus(null)
     setGenerateCanRetry(false)
     setViewMode('compare')
     setZoom(1)
@@ -359,6 +368,7 @@ export function StudioPage() {
     generateControllerRef.current = controller
     setGenerateStatus('loading')
     setGenerateError(null)
+    setGenerateErrorStatus(null)
     setGenerateCanRetry(false)
 
     try {
@@ -375,6 +385,7 @@ export function StudioPage() {
       }
       setGenerateStatus('error')
       setGenerateError(getErrorDetail(error))
+      setGenerateErrorStatus(error instanceof ApiRequestError ? error.status : null)
       setGenerateCanRetry(isConnectionError(error))
     } finally {
       if (generateControllerRef.current === controller) {
@@ -393,6 +404,7 @@ export function StudioPage() {
     }
     if (exportUpToDate) {
       setGenerateError(null)
+      setGenerateErrorStatus(null)
       setGenerateCanRetry(false)
       setExportOpen(true)
       return
@@ -527,7 +539,13 @@ export function StudioPage() {
 
   const previewProblem =
     previewStatus === 'error' && !projectView
-      ? friendlyError(previewError, previewCanRetry, debug, 'No pudimos preparar la vista previa.')
+      ? friendlyError(
+          previewError,
+          previewCanRetry,
+          debug,
+          'No pudimos preparar la vista previa.',
+          previewErrorStatus,
+        )
       : null
 
   if (exportOpen && exportEntry && !kit) {
@@ -537,7 +555,17 @@ export function StudioPage() {
         result={exportEntry.result}
         params={exportEntry.params}
         intention={session.intention}
-        error={generateError}
+        error={
+          generateError
+            ? friendlyError(
+                generateError,
+                generateCanRetry,
+                debug,
+                'No pudimos crear tu plantilla.',
+                generateErrorStatus,
+              )
+            : null
+        }
         debug={debug}
         onEdit={() => {
           setExportOpen(false)
@@ -594,7 +622,13 @@ export function StudioPage() {
         <div className="studio-generate-error">
           <p className="error-banner" role="alert">
             {fileError ??
-              friendlyError(generateError, generateCanRetry, debug, 'No pudimos crear tu plantilla.')}
+              friendlyError(
+                generateError,
+                generateCanRetry,
+                debug,
+                'No pudimos crear tu plantilla.',
+                generateErrorStatus,
+              )}
           </p>
           {!fileError && generateCanRetry ? (
             <button type="button" className="btn" onClick={retryGeneration}>
@@ -608,6 +642,7 @@ export function StudioPage() {
             onClick={() => {
               setFileError(null)
               setGenerateError(null)
+              setGenerateErrorStatus(null)
               setGenerateCanRetry(false)
             }}
           >

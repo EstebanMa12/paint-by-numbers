@@ -26,6 +26,7 @@ ORDER = {
     "finish": "enrollado",
     "orientation": "portrait",
     "num_colors": "24",
+    "data_consent": "true",
 }
 
 
@@ -75,15 +76,18 @@ def _pdf_text(pdf: bytes) -> str:
 def test_delete_project_removes_only_that_project(
     client: TestClient, sample_png_bytes: bytes, isolated_storage: None
 ) -> None:
-    target = _generate(client, sample_png_bytes)["project_id"]
+    created = _generate(client, sample_png_bytes)
+    target = created["project_id"]
+    token = created["owner_token"]
     other = _generate(client, sample_png_bytes)["project_id"]
+    headers = {"X-Owner-Token": token}
 
     assert client.delete(f"/api/projects/{target}!").status_code == 404
-    assert client.delete(f"/api/projects/{target}").status_code == 204
+    assert client.delete(f"/api/projects/{target}", headers=headers).status_code == 204
     assert not storage.project_dir(target).exists()
     assert client.get(f"/api/projects/{target}").status_code == 404
     assert client.get(f"/api/projects/{target}/pdf").status_code == 404
-    assert client.delete(f"/api/projects/{target}").status_code == 404
+    assert client.delete(f"/api/projects/{target}", headers=headers).status_code == 404
     assert client.get(f"/api/projects/{other}").status_code == 200
     assert storage.delete_project("") is False
 
@@ -186,6 +190,9 @@ def test_order_saves_gift_and_consent_fields(
     }
     assert saved["data_consent"] is True
     assert saved["data_consent_at"] == saved["created_at"]
+    assert saved["privacy_policy_version"] == "borrador-1"
+    assert (folder / "original.jpg").exists()
+    assert (folder / "cropped.jpg").exists()
 
 
 def test_order_without_new_fields_still_works(
@@ -199,7 +206,8 @@ def test_order_without_new_fields_still_works(
     saved = json.loads((folder / "order.json").read_text(encoding="utf-8"))
     assert saved["intention"] is None
     assert saved["recipient"] is None
-    assert saved["data_consent"] is None
+    assert saved["data_consent"] is True
+    assert saved["privacy_policy_version"] == "borrador-1"
 
 
 @pytest.mark.parametrize(

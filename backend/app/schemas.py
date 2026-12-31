@@ -115,6 +115,7 @@ class GenerateResponse(BaseModel):
     analysis: ImageAnalysis | None = None
     created_at: str | None = None
     pdf_layout: PdfLayout | None = None
+    owner_token: str
 
 
 class OrderRecipient(BaseModel):
@@ -144,6 +145,7 @@ class OrderRecord(BaseModel):
     recipient: OrderRecipient | None = None
     data_consent: bool | None = None
     data_consent_at: str | None = None
+    privacy_policy_version: str | None = None
 
     @model_validator(mode="after")
     def reject_bastidor_on_large_canvas(self) -> OrderRecord:
