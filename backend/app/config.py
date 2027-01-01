@@ -24,7 +24,17 @@ def is_production() -> bool:
 
 
 def trust_proxy() -> bool:
-    return os.getenv("TRUST_PROXY", "").strip() == "1"
+    """Confía en X-Forwarded-For si TRUST_PROXY=1.
+
+    En producción, si TRUST_PROXY no está definido, también se confía en el
+    proxy (Cloud Run escribe esa cabecera). TRUST_PROXY=0 lo desactiva.
+    """
+    raw = os.getenv("TRUST_PROXY", "").strip()
+    if raw == "1":
+        return True
+    if raw == "0":
+        return False
+    return is_production()
 
 
 def max_storage_bytes() -> int:

@@ -37,6 +37,8 @@ const PAPER_FORMATS: PaperFormat[] = ['A4', 'Carta', 'A3']
 const CANVAS_FORMATS: PaperFormat[] = ['40x50', '60x75']
 const ORIENTATIONS: Orientation[] = ['auto', 'portrait', 'landscape']
 const DETAIL_LEVELS: DetailLevel[] = ['amplio', 'medio', 'fino']
+const KIT_ORDERING_ENABLED = !import.meta.env.PROD
+
 const STYLES: { value: PaletteStyle; label: string; thumb: string; hint: string }[] = [
   { value: 'fiel', label: 'Fiel a la foto', thumb: faithfulThumb, hint: 'Colores reales de tu foto.' },
   { value: 'vibrante', label: 'Vibrante', thumb: vibrantThumb, hint: 'Colores más vivos e intensos.' },
@@ -117,7 +119,7 @@ export function StudioControls({
   onTechnicalDataChange,
   totalZones = null,
 }: StudioControlsProps) {
-  const digital = output === 'digital'
+  const digital = !KIT_ORDERING_ENABLED || output === 'digital'
   const canvasMode = !digital || digitalSupport === 'canvas'
   const presets = detailPresets(params.paper_format)
   const activePreset = presets.find(
@@ -140,29 +142,31 @@ export function StudioControls({
 
   return (
     <div className="studio-controls">
-      <section className="control-group" aria-labelledby="control-output">
-        <h2 id="control-output">¿Qué quieres?</h2>
-        <div className="choice-grid" role="group" aria-labelledby="control-output">
-          <button
-            type="button"
-            className="choice-card output-card"
-            aria-pressed={digital}
-            onClick={() => onOutputChange('digital')}
-          >
-            <Icon name="file" size={18} />
-            <span>Plantilla digital PDF</span>
-          </button>
-          <button
-            type="button"
-            className="choice-card output-card"
-            aria-pressed={!digital}
-            onClick={() => onOutputChange('kit')}
-          >
-            <Icon name="brush" size={18} />
-            <span>Kit físico en lienzo</span>
-          </button>
-        </div>
-      </section>
+      {KIT_ORDERING_ENABLED ? (
+        <section className="control-group" aria-labelledby="control-output">
+          <h2 id="control-output">¿Qué quieres?</h2>
+          <div className="choice-grid" role="group" aria-labelledby="control-output">
+            <button
+              type="button"
+              className="choice-card output-card"
+              aria-pressed={digital}
+              onClick={() => onOutputChange('digital')}
+            >
+              <Icon name="file" size={18} />
+              <span>Plantilla digital PDF</span>
+            </button>
+            <button
+              type="button"
+              className="choice-card output-card"
+              aria-pressed={!digital}
+              onClick={() => onOutputChange('kit')}
+            >
+              <Icon name="brush" size={18} />
+              <span>Kit físico en lienzo</span>
+            </button>
+          </div>
+        </section>
+      ) : null}
 
       {digital ? (
         <section className="control-group" aria-labelledby="control-style">

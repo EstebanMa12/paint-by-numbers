@@ -9,7 +9,7 @@ from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
-from fastapi.responses import FileResponse, JSONResponse, Response
+from fastapi.responses import JSONResponse, Response
 
 from app.config import (
     PRIVACY_POLICY_VERSION,
@@ -19,6 +19,7 @@ from app.config import (
     cors_allow_origin_regex,
     cors_allow_origins,
     fastapi_docs_kwargs,
+    is_production,
     require_public_app_url,
     validate_production_settings,
 )
@@ -55,7 +56,7 @@ from app.schemas import (
 from app.security_headers import SecurityHeadersMiddleware
 from app.storage import (
     delete_project,
-    get_pdf_path,
+    get_pdf_bytes,
     hash_owner_token,
     is_valid_project_id,
     load_owner_token_hash,
@@ -89,6 +90,9 @@ GENERIC_ERROR_MESSAGE = "No se pudo completar la solicitud."
 FORBIDDEN_DELETE_MESSAGE = "No tienes permiso para borrar este proyecto."
 ORDER_GENERIC_MESSAGE = "No se pudo enviar el pedido. Revisa los datos e intenta de nuevo."
 CONSENT_MESSAGE = "Necesitamos tu autorización para tratar tus datos y gestionar el pedido."
+KIT_UNAVAILABLE_MESSAGE = (
+    "El kit físico todavía no está disponible. Por ahora puedes crear tu plantilla digital."
+)
 
 PROJECT_RESPONSE_HEADERS = {
     "Cache-Control": "no-store",
@@ -414,6 +418,8 @@ def register_routes(application: FastAPI) -> None:
         website: str | None = Form(None),
     ):
         enforce_orders_limit(request)
+        if is_production():
+            raise HTTPException(status_code=403, detail=KIT_UNAVAILABLE_MESSAGE)
         if (website or "").strip():
             raise HTTPException(status_code=400, detail=ORDER_GENERIC_MESSAGE)
 
@@ -544,14 +550,17 @@ def register_routes(application: FastAPI) -> None:
     def download_pdf(request: Request, project_id: str):
         if not is_valid_project_id(project_id):
             _project_missing(request, "PDF no encontrado.")
-        pdf_path = get_pdf_path(project_id)
-        if pdf_path is None:
+        pdf_bytes = get_pdf_bytes(project_id)
+        if pdf_bytes is None:
             _project_missing(request, "PDF no encontrado.")
-        return FileResponse(
-            path=pdf_path,
+        headers = {
+            **PROJECT_RESPONSE_HEADERS,
+            "Content-Disposition": f'attachment; filename="paint-by-numbers-{project_id}.pdf"',
+        }
+        return Response(
+            content=pdf_bytes,
             media_type="application/pdf",
-            filename=f"paint-by-numbers-{project_id}.pdf",
-            headers=PROJECT_RESPONSE_HEADERS,
+            headers=headers,
         )
 
 

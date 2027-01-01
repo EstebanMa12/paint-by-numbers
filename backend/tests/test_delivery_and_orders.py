@@ -228,3 +228,25 @@ def test_order_rejects_invalid_optional_fields(
     )
     assert response.status_code == 400, response.text
     assert not any(storage.ORDERS_DIR.iterdir())
+
+
+@pytest.mark.parametrize("app_env", ["production", "prod"])
+def test_production_rejects_orders(
+    client: TestClient,
+    sample_png_bytes: bytes,
+    isolated_storage: None,
+    monkeypatch: pytest.MonkeyPatch,
+    app_env: str,
+) -> None:
+    monkeypatch.setenv("APP_ENV", app_env)
+    response = client.post(
+        "/api/orders",
+        files={"file": ("foto.png", sample_png_bytes, "image/png")},
+        data=ORDER,
+    )
+    assert response.status_code == 403, response.text
+    detail = response.json()["detail"]
+    assert isinstance(detail, str)
+    assert "kit" in detail.lower()
+    assert "todavía no está disponible" in detail.lower()
+    assert not any(storage.ORDERS_DIR.iterdir())

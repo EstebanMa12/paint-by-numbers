@@ -22,6 +22,17 @@ def _reset_security_limits() -> Iterator[None]:
     reset_limits()
 
 
+@pytest.fixture(autouse=True)
+def _disk_storage_by_default(monkeypatch: pytest.MonkeyPatch) -> None:
+    for name in (
+        "R2_BUCKET",
+        "R2_ENDPOINT",
+        "R2_ACCESS_KEY_ID",
+        "R2_SECRET_ACCESS_KEY",
+    ):
+        monkeypatch.delenv(name, raising=False)
+
+
 @pytest.fixture
 def client() -> TestClient:
     return TestClient(app)
