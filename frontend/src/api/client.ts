@@ -27,6 +27,39 @@ export function isGatewayStatus(status: number): boolean {
   return status === 502 || status === 503 || status === 504
 }
 
+export function isLimitStatus(status: number): boolean {
+  return status === 413 || status === 429
+}
+
+export function ownerTokenStorageKey(projectId: string): string {
+  return `pbn_owner_${projectId}`
+}
+
+export function readOwnerToken(projectId: string): string | null {
+  try {
+    const token = sessionStorage.getItem(ownerTokenStorageKey(projectId))
+    return token && token.trim() ? token : null
+  } catch {
+    return null
+  }
+}
+
+function persistOwnerToken(projectId: string, token: string): void {
+  try {
+    sessionStorage.setItem(ownerTokenStorageKey(projectId), token)
+  } catch {
+    // Si el navegador bloquea sessionStorage, el borrado pedirá generar de nuevo.
+  }
+}
+
+function clearOwnerToken(projectId: string): void {
+  try {
+    sessionStorage.removeItem(ownerTokenStorageKey(projectId))
+  } catch {
+    // Nada que limpiar si sessionStorage no está disponible.
+  }
+}
+
 export function isConnectionError(error: unknown): boolean {
   if (error instanceof ApiRequestError) {
     return error.status === 0 || isGatewayStatus(error.status)
@@ -135,11 +168,15 @@ export async function generateProject(
   signal?: AbortSignal,
 ): Promise<GenerateResponse> {
   const form = buildStudioForm(originalFile, params)
-  return requestJson<GenerateResponse>('/api/generate', {
+  const result = await requestJson<GenerateResponse>('/api/generate', {
     method: 'POST',
     body: form,
     signal,
   })
+  if (typeof result.owner_token === 'string' && result.owner_token.trim()) {
+    persistOwnerToken(result.project_id, result.owner_token)
+  }
+  return result
 }
 
 export async function createOrder(
@@ -172,7 +209,8 @@ export async function createOrder(
       form.append('recipient_whatsapp', order.recipient.whatsapp.trim())
     }
   }
-  if (order.data_consent !== undefined) form.append('data_consent', String(order.data_consent))
+  form.append('data_consent', 'true')
+  form.append('website', order.website ?? '')
   return requestJson<OrderResponse>('/api/orders', {
     method: 'POST',
     body: form,
@@ -191,7 +229,18 @@ export async function getProject(
 }
 
 export async function deleteProject(id: string): Promise<void> {
-  await request(`/api/projects/${encodeURIComponent(id)}`, { method: 'DELETE' })
+  const token = readOwnerToken(id)
+  if (!token) {
+    throw new ApiRequestError({
+      status: 403,
+      detail: 'No encontramos el permiso para borrar este proyecto en este navegador.',
+    })
+  }
+  await request(`/api/projects/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+    headers: { 'X-Owner-Token': token },
+  })
+  clearOwnerToken(id)
 }
 
 export function pdfHref(pdfUrl: string): string {

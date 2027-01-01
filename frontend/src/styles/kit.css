@@ -356,6 +356,19 @@
   padding: 0 28px 26px;
 }
 
+.kit-order-form {
+  position: relative;
+}
+
+.kit-honeypot {
+  position: absolute;
+  left: -10000px;
+  top: auto;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+}
+
 .kit-confirm {
   font-size: 14px;
   line-height: 1.5;

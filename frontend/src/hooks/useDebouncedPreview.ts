@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { getErrorDetail, isAbortError, isConnectionError, previewImage } from '../api/client'
+import { ApiRequestError, getErrorDetail, isAbortError, isConnectionError, previewImage } from '../api/client'
 import type { PreviewResponse, StudioParams } from '../types/api'
 
 const PREVIEW_DEBOUNCE_MS = 350
@@ -10,6 +10,7 @@ export type DebouncedPreviewState = {
   preview: PreviewResponse | null
   previewStatus: PreviewStatus
   previewError: string | null
+  previewErrorStatus: number | null
   previewCanRetry: boolean
   retryPreview: () => void
 }
@@ -24,6 +25,7 @@ type PreviewErrorEntry = {
   file: File
   params: StudioParams
   detail: string
+  status: number | null
   canRetry: boolean
 }
 
@@ -75,6 +77,7 @@ export function useDebouncedPreview(
             file: previewFile,
             params,
             detail: getErrorDetail(error),
+            status: error instanceof ApiRequestError ? error.status : null,
             canRetry: isConnectionError(error),
           })
         })
@@ -91,6 +94,7 @@ export function useDebouncedPreview(
       preview: null,
       previewStatus: 'idle',
       previewError: null,
+      previewErrorStatus: null,
       previewCanRetry: false,
       retryPreview,
     }
@@ -101,6 +105,7 @@ export function useDebouncedPreview(
   const sameError =
     errorEntry?.file === previewFile && errorEntry.params === params
   const previewError = sameError ? errorEntry.detail : null
+  const previewErrorStatus = sameError ? errorEntry.status : null
   const previewCanRetry = sameError ? errorEntry.canRetry : false
 
   let status: PreviewStatus = 'loading'
@@ -110,5 +115,5 @@ export function useDebouncedPreview(
     status = 'ready'
   }
 
-  return { preview, previewStatus: status, previewError, previewCanRetry, retryPreview }
+  return { preview, previewStatus: status, previewError, previewErrorStatus, previewCanRetry, retryPreview }
 }

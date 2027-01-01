@@ -58,7 +58,12 @@ def test_generate_uses_public_app_url_and_ignores_form_base(
         },
     )
     assert response.status_code == 200, response.text
-    assistant_url = response.json()["assistant_url"]
+    body = response.json()
+    assistant_url = body["assistant_url"]
     assert assistant_url.startswith("http://pbn.test:5173/p/")
     assert "localhost" not in assistant_url
     assert "127.0.0.1" not in assistant_url
+    assert isinstance(body["owner_token"], str) and body["owner_token"]
+    loaded = client.get(f"/api/projects/{body['project_id']}")
+    assert loaded.status_code == 200
+    assert "owner_token" not in loaded.json()

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import io
 import os
+from collections.abc import Iterator
 
 import numpy as np
 import pytest
@@ -10,7 +11,15 @@ from PIL import Image
 
 os.environ["PUBLIC_APP_URL"] = "http://pbn.test:5173"
 
+from app.limits import reset_limits
 from app.main import app
+
+
+@pytest.fixture(autouse=True)
+def _reset_security_limits() -> Iterator[None]:
+    reset_limits()
+    yield
+    reset_limits()
 
 
 @pytest.fixture

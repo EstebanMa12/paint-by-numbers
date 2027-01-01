@@ -113,6 +113,7 @@ def test_create_order_saves_json_and_rejects_bastidor_60x75(
         "orientation": "portrait",
         "num_colors": "24",
         "crop": json.dumps({"x": 0.1, "y": 0.1, "width": 0.8, "height": 0.8}),
+        "data_consent": "true",
     }
     created = client.post(
         "/api/orders",
@@ -137,8 +138,10 @@ def test_create_order_saves_json_and_rejects_bastidor_60x75(
         crop_w = crop["width"] * 96
         crop_h = crop["height"] * 120
         assert abs((crop_w / crop_h) - 0.8) < 0.03
-        assert (order_folder / "original.png").exists()
+        assert (order_folder / "original.jpg").exists()
         assert (order_folder / "cropped.jpg").exists()
+        assert order_json["data_consent"] is True
+        assert order_json["privacy_policy_version"] == "borrador-1"
     finally:
         if order_folder.exists():
             for child in order_folder.iterdir():

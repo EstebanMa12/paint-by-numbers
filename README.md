@@ -37,6 +37,14 @@ El QR y el enlace del asistente usan una URL pública configurable. No se pide l
 
 Esos archivos `.env` no se versionan. Los ejemplos quedan en `.env.example`.
 
+## Seguridad
+
+La API acepta fotos JPEG o PNG de hasta 25 MB y 100 megapíxeles. `/api/preview`, `/api/generate` y `/api/orders` tienen límite de peticiones por cliente; si se supera, la respuesta lo indica con claridad.
+
+Al generar un proyecto recibes un `owner_token`, distinto del enlace de pintura. Ese token hace falta para borrar; el enlace del QR solo sirve para ver y pintar. Guárdalo: no se vuelve a mostrar.
+
+El cifrado en reposo, las copias de seguridad y el almacenamiento privado de fotos y pedidos quedan para el despliegue ([issue #20](https://github.com/EstebanMa12/paint-by-numbers/issues/20)). En producción siguen valiendo las reglas de [URL pública](#url-pública): `PUBLIC_APP_URL` con dominio propio y `APP_ENV=production`. Cómo reportar un fallo o un incidente con datos personales está en [SECURITY.md](SECURITY.md).
+
 ## Arranque
 
 Desde la raíz del repositorio:

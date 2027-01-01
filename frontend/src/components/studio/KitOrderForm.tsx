@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent, InputHTMLAttributes } from 'react'
-import { createOrder, getErrorDetail, isConnectionError } from '../../api/client'
+import { ApiRequestError, createOrder, getErrorDetail, isConnectionError, isLimitStatus } from '../../api/client'
 import { useModalDialog } from '../../hooks/useModalDialog'
 import type { CanvasFormat, CropBox, KitFinish, OrderResponse, Orientation } from '../../types/api'
 import { formatDate, formatFinishLabel, formatPaperLabel } from '../../utils/format'
@@ -93,6 +93,7 @@ export function KitOrderForm({
   const [privacyOpen, setPrivacyOpen] = useState(false)
   const [status, setStatus] = useState<FormStatus>('idle')
   const [error, setError] = useState<string | null>(null)
+  const [limitError, setLimitError] = useState(false)
   const [order, setOrder] = useState<OrderResponse | null>(null)
 
   const gift = intention === 'gift'
@@ -127,6 +128,9 @@ export function KitOrderForm({
     }
     setStatus('submitting')
     setError(null)
+    setLimitError(false)
+    const websiteField = event.currentTarget.elements.namedItem('website')
+    const website = websiteField instanceof HTMLInputElement ? websiteField.value : ''
     try {
       const result = await createOrder(originalFile, {
         name: values.name,
@@ -151,11 +155,17 @@ export function KitOrderForm({
             }
           : undefined,
         data_consent: true,
+        website,
       })
       setOrder(result)
       setStatus('ready')
     } catch (submitError: unknown) {
       setStatus('error')
+      if (submitError instanceof ApiRequestError && isLimitStatus(submitError.status)) {
+        setLimitError(true)
+        setError(submitError.detail)
+        return
+      }
       setError(
         isConnectionError(submitError)
           ? 'Revisa tu conexión e inténtalo de nuevo.'
@@ -233,6 +243,15 @@ export function KitOrderForm({
           </div>
         ) : (
           <form ref={formRef} className="kit-order-form" noValidate onSubmit={(event) => void handleSubmit(event)}>
+            <input
+              className="kit-honeypot"
+              type="text"
+              name="website"
+              tabIndex={-1}
+              autoComplete="off"
+              defaultValue=""
+              aria-hidden="true"
+            />
             <p className="kit-summary-pill">{summary}</p>
 
             <Field {...fieldProps('name')} label="Nombre completo" type="text" autoComplete="name" placeholder="Ej. Camila Torres" required />
@@ -357,7 +376,7 @@ export function KitOrderForm({
 
             {error ? (
               <p className="error-banner" role="alert">
-                No pudimos enviar tu solicitud. {error}
+                {limitError ? error : `No pudimos enviar tu solicitud. ${error}`}
               </p>
             ) : null}
 
