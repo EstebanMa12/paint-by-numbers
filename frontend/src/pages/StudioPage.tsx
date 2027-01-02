@@ -66,6 +66,7 @@ type ColorSelection = {
 }
 
 const NO_REGION_EDITS: RegionVector[] = []
+const KIT_ORDERING_ENABLED = !import.meta.env.PROD
 
 function canvasFormatOf(format: StudioParams['paper_format']): CanvasFormat {
   if (format === '60x75') return '60x75'
@@ -123,7 +124,7 @@ export function StudioPage() {
     setStableParams(derivedParams)
   }
   const mode = activeModeId(session)
-  const kit = session.output === 'kit'
+  const kit = KIT_ORDERING_ENABLED && session.output === 'kit'
 
   const originalUrl = useObjectUrl(originalFile)
   const { debug, technicalData, setTechnicalData } = useDebugMode()
@@ -279,6 +280,7 @@ export function StudioPage() {
   }
 
   async function switchOutput(output: StudioOutput) {
+    if (!KIT_ORDERING_ENABLED && output === 'kit') return
     if (output === session.output) return
     let next: StudioSession = { ...session, output }
     if (output === 'kit') {
@@ -578,6 +580,7 @@ export function StudioPage() {
           window.scrollTo(0, 0)
         }}
         onKit={() => {
+          if (!KIT_ORDERING_ENABLED) return
           void switchOutput('kit')
           setKitSummaryOpen(true)
           window.scrollTo(0, 0)
@@ -773,7 +776,7 @@ export function StudioPage() {
         />
       ) : null}
 
-      {kitSummaryOpen && originalUrl && kitFrame ? (
+      {KIT_ORDERING_ENABLED && kitSummaryOpen && originalUrl && kitFrame ? (
         <KitSummary
           originalUrl={originalUrl}
           simulatedB64={previewStatus === 'ready' && !preparingPreview ? (preview?.simulated_png_b64 ?? null) : null}
@@ -796,7 +799,7 @@ export function StudioPage() {
         />
       ) : null}
 
-      {kitOrderOpen && isCanvasFormat(params.paper_format) ? (
+      {KIT_ORDERING_ENABLED && kitOrderOpen && isCanvasFormat(params.paper_format) ? (
         <KitOrderForm
           originalFile={originalFile}
           paperFormat={canvasFormatOf(params.paper_format)}

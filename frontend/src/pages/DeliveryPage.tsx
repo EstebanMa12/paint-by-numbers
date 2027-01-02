@@ -30,6 +30,7 @@ type DeliveryPageProps = {
 }
 
 const DEFAULT_SECTIONS: PdfSection[] = ['template', 'color_guide']
+const KIT_ORDERING_ENABLED = !import.meta.env.PROD
 
 async function copyText(value: string): Promise<void> {
   if (navigator.clipboard && window.isSecureContext) {
@@ -492,20 +493,22 @@ export function DeliveryPage({
               </section>
             ) : null}
 
-            <section className="delivery-card delivery-next" aria-labelledby="delivery-next-title">
-              <h2 id="delivery-next-title">
-                {intention === 'gift' ? '¿Prefieres regalarlo en lienzo?' : '¿Lo quieres listo para pintar?'}
-              </h2>
-              <p className="muted delivery-lead">
-                {intention === 'gift'
-                  ? 'Pide un kit físico con lienzo, pinturas y pinceles, y agrégale un mensaje para esa persona.'
-                  : 'Pide un kit físico con tu foto en lienzo, pinturas y pinceles.'}
-              </p>
-              <button type="button" className="btn delivery-secondary" onClick={onKit}>
-                <Icon name={intention === 'gift' ? 'gift' : 'box'} size={15} />
-                Ver el kit físico
-              </button>
-            </section>
+            {KIT_ORDERING_ENABLED ? (
+              <section className="delivery-card delivery-next" aria-labelledby="delivery-next-title">
+                <h2 id="delivery-next-title">
+                  {intention === 'gift' ? '¿Prefieres regalarlo en lienzo?' : '¿Lo quieres listo para pintar?'}
+                </h2>
+                <p className="muted delivery-lead">
+                  {intention === 'gift'
+                    ? 'Pide un kit físico con lienzo, pinturas y pinceles, y agrégale un mensaje para esa persona.'
+                    : 'Pide un kit físico con tu foto en lienzo, pinturas y pinceles.'}
+                </p>
+                <button type="button" className="btn delivery-secondary" onClick={onKit}>
+                  <Icon name={intention === 'gift' ? 'gift' : 'box'} size={15} />
+                  Ver el kit físico
+                </button>
+              </section>
+            ) : null}
           </div>
         </div>
 

@@ -1,0 +1,36 @@
+# Entorno local y caches
+.venv/
+**/.venv/
+__pycache__/
+**/__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+**/.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+.eggs/
+dist/
+build/
+wheels/
+
+# Secretos: nunca copiar .env a la imagen
+.env
+.env.*
+!.env.example
+
+# Datos de runtime (proyectos y pedidos generados)
+data/projects/**
+!data/projects/.gitkeep
+data/orders/**
+!data/orders/.gitkeep
+
+# Pruebas: no hacen falta en la imagen de Cloud Run
+tests/
+
+# Git y editores
+.git/
+.gitignore
+.idea/
+.vscode/

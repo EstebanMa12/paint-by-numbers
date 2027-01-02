@@ -3,7 +3,24 @@ from __future__ import annotations
 import pytest
 from fastapi.testclient import TestClient
 
+from app.config import trust_proxy
 from app.main import create_app
+
+
+def test_trust_proxy_defaults_and_explicit_override(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("TRUST_PROXY", raising=False)
+    monkeypatch.setenv("APP_ENV", "development")
+    assert trust_proxy() is False
+
+    monkeypatch.setenv("APP_ENV", "production")
+    assert trust_proxy() is True
+
+    monkeypatch.setenv("TRUST_PROXY", "0")
+    assert trust_proxy() is False
+
+    monkeypatch.setenv("APP_ENV", "development")
+    monkeypatch.setenv("TRUST_PROXY", "1")
+    assert trust_proxy() is True
 
 
 def test_development_docs_are_available(client: TestClient) -> None:
